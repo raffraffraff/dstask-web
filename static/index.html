@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dstask</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/htmx.org@2.0.4"></script>
+<script src="https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+<style>
+  .prose-notes { overflow-wrap: anywhere; }
+  .prose-notes p { margin: .4em 0; }
+  /* Spike field lines are separate paragraphs; keep them from collapsing
+     into a single rendered line. */
+  .prose-notes p + p { margin-top: .3em; }
+  .prose-notes ul { list-style: disc; padding-left: 1.2em; }
+  .prose-notes ol { list-style: decimal; padding-left: 1.2em; }
+  .prose-notes h1 { font-size: 1.25em; font-weight: 700; margin: .6em 0 .3em; }
+  .prose-notes h2 { font-size: 1.1em; font-weight: 700; margin: .6em 0 .3em; }
+  .prose-notes h3, .prose-notes h4 { font-weight: 600; margin: .5em 0 .25em; }
+  .prose-notes code { background: #eee; padding: 0 .2em; border-radius: .2em; }
+  .prose-notes pre { background: #f5f5f5; padding: .6em; border-radius: .4em; overflow-x: auto; }
+  .prose-notes blockquote { border-left: 3px solid #ddd; padding-left: .8em; color: #555; margin: .4em 0; }
+  .prose-notes table { border-collapse: collapse; } .prose-notes td, .prose-notes th { border: 1px solid #ddd; padding: .2em .5em; }
+  /* The notes section (split grid or raw textarea) is height-bounded:
+     children get height:100% + min-height:0 so long notes scroll inside
+     the panes instead of growing the dialog and pushing the footer
+     off-screen. The bound lives on the container, not on each pane. */
+  .notes-bounds { height: min(45vh, 28rem); min-height: 10rem; overflow-y: auto; }
+  .notes-pane { height: 100%; min-height: 0; overflow-y: auto; }
+</style>
+</head>
+<body class="bg-neutral-100 text-neutral-900 h-screen flex flex-col overflow-hidden" x-data="board()" x-init="initEscape(); load()">
+
+<header class="flex items-center gap-4 px-4 py-3 bg-white border-b sticky top-0 z-10">
+  <h1 class="text-xl font-bold">dstask</h1>
+  <span class="text-sm text-neutral-500" x-text="`${tasks.length} tasks`"></span>
+  <nav class="flex rounded bg-neutral-200 p-0.5 text-sm">
+    <button @click="switchView('kanban')" :class="view === 'kanban' ? 'bg-white shadow font-medium' : 'text-neutral-600'" class="px-3 py-1 rounded">Kanban</button>
+    <button @click="switchView('board')" :class="view === 'board' ? 'bg-white shadow font-medium' : 'text-neutral-600'" class="px-3 py-1 rounded">Projects</button>
+  </nav>
+  <div class="ml-auto flex items-center gap-2">
+    <div class="relative" x-data="{ newMenu: false }">
+      <button @click="newMenu = !newMenu" class="px-3 py-1.5 rounded bg-blue-600 text-white text-sm">+ New ▾</button>
+      <div x-show="newMenu" @click.away="newMenu = false" class="absolute right-0 mt-1 w-44 bg-white border rounded shadow-lg z-20 py-1 text-sm">
+        <button @click="newMenu = false; openNew()" class="block w-full text-left px-3 py-1.5 hover:bg-neutral-100">Task</button>
+        <template x-for="tpl in templates" :key="tpl.uuid">
+          <button @click="newMenu = false; openNew(tpl)" class="block w-full text-left px-3 py-1.5 hover:bg-neutral-100" x-text="tpl.summary"></button>
+        </template>
+      </div>
+    </div>
+    <!-- Sync = commit pending changes to the repo. Greyed out when clean. -->
+    <button @click="sync()" :disabled="!dirty" :class="dirty ? 'bg-amber-500 text-white' : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'"
+            class="px-3 py-1.5 rounded text-sm" x-text="dirty ? '● Sync (uncommitted changes)' : '✓ Synced'"></button>
+    <button @click="load()" class="px-3 py-1.5 rounded bg-neutral-200 text-sm">Refresh</button>
+  </div>
+</header>
+
+<div x-show="error" class="px-4 py-2 bg-red-100 text-red-800 text-sm flex items-center gap-3">
+  <span class="flex-1" x-text="error"></span>
+  <button @click="clearError()" class="font-bold px-1" title="Dismiss">×</button>
+</div>
+
+<main class="p-4 overflow-x-auto flex-1 min-h-0 flex flex-col">
+  <!-- Kanban: columns are statuses (Pending → Active → Paused → Resolved).
+       Visibility is the 'ready' tag, not a status; resolved tasks only show
+       while their project still has open work. -->
+  <div x-show="view === 'kanban'" class="flex gap-4 items-stretch min-w-max flex-1 min-h-0">
+    <template x-for="status in kanbanColumns" :key="status">
+      <!-- Full height (not just as tall as its cards) so the whole column,
+           including empty space below the last card, is a drop target. -->
+      <section @dragover.prevent="dropTarget = status" @drop="drop($event, status)" @dragleave="dropTarget === status && (dropTarget = null)"
+               :class="dropTarget === status ? 'ring-2 ring-blue-400 bg-blue-50' : ''"
+               class="w-80 shrink-0 bg-neutral-200/60 rounded-lg p-2 min-h-24 flex flex-col">
+        <h2 class="font-semibold px-1 py-1 flex justify-between capitalize">
+          <span x-text="status"></span>
+          <span class="text-neutral-500 text-sm" x-text="kanbanByStatus(status).length"></span>
+        </h2>
+        <div class="space-y-2 flex-1">
+          <template x-for="t in kanbanByStatus(status)" :key="t.uuid">
+            <article draggable="true" x-data="{ priorityOpen: false, pickingDue: false }" @dragstart="dragId = t.uuid" @dragend="dragId = null; dropTarget = null"
+                     class="bg-white rounded shadow p-3 cursor-grab active:cursor-grabbing hover:shadow-md">
+              <div class="flex items-start gap-2">
+                <span class="font-mono text-xs text-neutral-400" x-text="t.id"></span>
+                <p class="flex-1 font-medium leading-snug" x-text="t.summary"></p>
+                <button @click.stop="openEdit(t)" title="Edit" class="text-blue-600 text-sm leading-none shrink-0">✎ Edit</button>
+              </div>
+              <div class="flex flex-wrap gap-1 mt-2 items-center text-xs">
+                <span class="px-1.5 py-0.5 rounded bg-neutral-100" x-text="t.project || '(no project)'"></span>
+                <span class="relative inline-block" @click.away="priorityOpen = false">
+                  <button @click.stop="priorityOpen = !priorityOpen" title="Change priority" class="px-1.5 py-0.5 rounded bg-neutral-100 hover:bg-neutral-200" x-text="t.priority"></button>
+                  <span x-show="priorityOpen" x-cloak class="absolute left-0 top-full mt-1 z-20 w-20 bg-white border rounded shadow-lg py-1">
+                    <template x-for="p in priorities" :key="p">
+                      <button @click.stop="priorityOpen = false; setPriority(t, p)" class="block w-full text-left px-2 py-1 hover:bg-neutral-100" :class="p === t.priority ? 'font-bold' : ''" x-text="p"></button>
+                    </template>
+                  </span>
+                </span>
+                <template x-for="tag in t.tags || []" :key="tag">
+                  <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700" x-text="'#' + tag"></span>
+                </template>
+                <span class="inline-flex items-center gap-1">
+                  <button @click.stop="pickingDue = true; $nextTick(() => { const el = $refs.dueInput; if (el) { el.focus(); if (el.showPicker) el.showPicker(); } })" title="Change due date" class="text-neutral-500 hover:text-neutral-800" :class="!t.due ? 'italic' : ''" x-text="t.due ? fmtDue(t.due) : 'No due date'"></button>
+                  <input x-show="pickingDue" x-ref="dueInput" type="date" :value="t.due ? t.due.slice(0, 10) : ''"
+                         @change="pickingDue = false; setDue(t, $event.target.value)" @click.away="pickingDue = false"
+                         class="border rounded px-1 py-0.5 text-xs">
+                </span>
+              </div>
+            </article>
+          </template>
+        </div>
+      </section>
+    </template>
+  </div>
+
+  <!-- Projects (backlog): columns are projects, all open tasks. -->
+  <div x-show="view === 'board'" class="flex gap-4 items-stretch min-w-max flex-1 min-h-0">
+    <template x-for="[project, list] in grouped" :key="project">
+      <section class="w-80 shrink-0 bg-neutral-200/60 rounded-lg p-2 flex flex-col">
+        <h2 class="font-semibold px-1 py-1 flex justify-between">
+          <span x-text="project || '(no project)'"></span>
+          <span class="text-neutral-500 text-sm" x-text="list.length"></span>
+        </h2>
+        <div class="space-y-2 flex-1">
+          <template x-for="t in list" :key="t.uuid">
+            <article x-data="{ priorityOpen: false, pickingDue: false }" class="bg-white rounded shadow p-3 hover:shadow-md">
+              <div class="flex items-start gap-2">
+                <span class="font-mono text-xs text-neutral-400" x-text="t.id"></span>
+                <p class="flex-1 font-medium leading-snug" x-text="t.summary"></p>
+                <button @click.stop="openEdit(t)" title="Edit" class="text-blue-600 text-sm leading-none shrink-0">✎ Edit</button>
+              </div>
+              <div class="flex flex-wrap gap-1 mt-2 items-center text-xs">
+                <span class="px-1.5 py-0.5 rounded" :class="statusClass(t.status)" x-text="t.status"></span>
+                <span class="relative inline-block" @click.away="priorityOpen = false">
+                  <button @click.stop="priorityOpen = !priorityOpen" title="Change priority" class="px-1.5 py-0.5 rounded bg-neutral-100 hover:bg-neutral-200" x-text="t.priority"></button>
+                  <span x-show="priorityOpen" x-cloak class="absolute left-0 top-full mt-1 z-20 w-20 bg-white border rounded shadow-lg py-1">
+                    <template x-for="p in priorities" :key="p">
+                      <button @click.stop="priorityOpen = false; setPriority(t, p)" class="block w-full text-left px-2 py-1 hover:bg-neutral-100" :class="p === t.priority ? 'font-bold' : ''" x-text="p"></button>
+                    </template>
+                  </span>
+                </span>
+                <template x-for="tag in t.tags || []" :key="tag">
+                  <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700" x-text="'#' + tag"></span>
+                </template>
+                <span class="inline-flex items-center gap-1">
+                  <button @click.stop="pickingDue = true; $nextTick(() => { const el = $refs.dueInput; if (el) { el.focus(); if (el.showPicker) el.showPicker(); } })" title="Change due date" class="text-neutral-500 hover:text-neutral-800" :class="!t.due ? 'italic' : ''" x-text="t.due ? fmtDue(t.due) : 'No due date'"></button>
+                  <input x-show="pickingDue" x-ref="dueInput" type="date" :value="t.due ? t.due.slice(0, 10) : ''"
+                         @change="pickingDue = false; setDue(t, $event.target.value)" @click.away="pickingDue = false"
+                         class="border rounded px-1 py-0.5 text-xs">
+                </span>
+              </div>
+            </article>
+          </template>
+        </div>
+      </section>
+    </template>
+  </div>
+  <p x-show="!tasks.length && !loading" class="text-neutral-500 p-4">No tasks.</p>
+</main>
+
+<!-- Edit / create dialog: Alpine owns the form, HTMX refreshes the board via hx-get on /api/tasks -->
+<div x-show="showModal" x-cloak class="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
+  <form @submit.prevent="save()" class="bg-white rounded-lg shadow-xl w-full max-w-4xl h-[90vh] max-h-[90vh] flex flex-col p-5">
+  <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+    <h2 class="text-lg font-bold" x-text="editing ? 'Edit task ' + editing.id : (creatingTemplate ? 'New from ' + creatingTemplate.summary : 'New task')"></h2>
+    <p x-show="error" class="px-3 py-2 bg-red-100 text-red-800 text-sm rounded" x-text="error"></p>
+    <label class="block text-sm">Summary
+      <input x-model="form.summary" required class="mt-1 w-full border rounded px-2 py-1.5"></label>
+    <div class="grid grid-cols-3 gap-3">
+      <label class="text-sm">Project
+        <input x-model="form.project" list="project-list" class="mt-1 w-full border rounded px-2 py-1.5" placeholder="(none) — type a new name to create">
+        <datalist id="project-list">
+          <template x-for="p in projects" :key="p.name"><option :value="p.name"></option></template>
+        </datalist></label>
+      <label class="text-sm">Priority
+        <select x-model="form.priority" class="mt-1 w-full border rounded px-2 py-1.5">
+          <option>P0</option><option>P1</option><option>P2</option><option>P3</option>
+        </select></label>
+      <label class="text-sm">Status
+        <select x-model="form.status" class="mt-1 w-full border rounded px-2 py-1.5">
+          <template x-for="s in allowedStatuses" :key="s"><option :value="s" x-text="s"></option></template>
+        </select></label>
+      <label class="text-sm">Due
+        <input type="date" x-model="form.due" class="mt-1 w-full border rounded px-2 py-1.5"></label>
+      <label class="text-sm col-span-2">Tags (comma-separated)
+        <input x-model="form.tags" @input="syncReadyFromTags()" class="mt-1 w-full border rounded px-2 py-1.5" placeholder="spike, review"></label>
+      <label class="text-sm flex items-center gap-2 pt-5">
+        <input type="checkbox" x-model="form.ready" @change="syncTagsFromReady()" class="w-4 h-4">
+        Ready — show on Kanban board</label>
+    </div>
+    <!-- Notes editor: split pane — markdown source on the left, live
+         rendered preview on the right. Both bind to form.notes. -->
+    <div>
+      <div class="flex items-center gap-3 text-sm">
+        <span>Notes (markdown)</span>
+        <button type="button" @click="notesMode = notesMode === 'split' ? 'raw' : 'split'" class="text-blue-600" x-text="notesMode === 'split' ? 'Edit raw markdown' : 'Edit with preview'"></button>
+      </div>
+      <div x-show="notesMode === 'split'" class="notes-bounds mt-1 grid md:grid-cols-2 gap-3 items-stretch min-h-0">
+        <textarea x-model="form.notes" class="notes-pane w-full border rounded px-2 py-1.5 font-mono text-sm resize-none"></textarea>
+        <div class="notes-pane border rounded px-3 py-2 prose-notes text-sm" x-html="marked.parse(form.notes || '')"></div>
+      </div>
+      <textarea x-show="notesMode === 'raw'" x-model="form.notes" class="notes-bounds mt-1 w-full border rounded px-2 py-1.5 font-mono text-sm resize-none"></textarea>
+    </div>
+  </div>
+    <div class="shrink-0 flex justify-end gap-2 pt-3 mt-3 border-t">
+      <button type="button" @click="closeModal()" class="px-3 py-1.5 rounded bg-neutral-200 text-sm">Cancel</button>
+      <button class="px-3 py-1.5 rounded bg-blue-600 text-white text-sm">Save</button>
+    </div>
+  </form>
+</div>
+
+<script>
+function board() {
+  return {
+    tasks: [], projects: [], templates: [], dirty: false, error: '', loading: false, errorTimer: null,
+    view: 'kanban', dragId: null, dropTarget: null,
+    kanbanColumns: ['pending', 'active', 'paused', 'resolved'],
+    priorities: ['P0', 'P1', 'P2', 'P3'],
+    showModal: false, editing: null, notesMode: 'split',
+    // Mirrors dstask.VALID_STATUS_TRANSITIONS; deferred/delegated have no
+    // transitions in dstask, so they are not offered here.
+    transitions: { pending: ['pending', 'active', 'resolved'], active: ['active', 'paused', 'resolved'],
+                   paused: ['paused', 'active', 'resolved'], resolved: ['resolved'],
+                   deferred: ['deferred'], delegated: ['delegated'], template: ['template'] },
+    get allowedStatuses() { return this.transitions[this.editing?.status || 'pending'] || ['pending']; },
+    setError(msg) { this.clearError(); this.error = msg;
+      this.errorTimer = setTimeout(() => this.clearError(), 6000); },
+    clearError() { this.error = ''; if (this.errorTimer) clearTimeout(this.errorTimer); this.errorTimer = null; },
+    closeModal() { this.showModal = false; this.clearError(); },
+    initEscape() {
+      // Native listener (not an Alpine @keydown handler) so ESC works
+      // regardless of which element has focus — e.g. right after clicking
+      // a card, focus is still on the card, not inside the dialog.
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && this.showModal) this.closeModal();
+      });
+    },
+    form: { summary: '', notes: '', tags: '', project: '', priority: 'P2', status: 'pending', due: '', ready: false },
+
+    // Kanban membership: 'ready' tag gates entry. Resolved tasks linger
+    // while their project still has open work, and for a short grace period
+    // after completion (so a just-resolved task does not vanish instantly
+    // when it was its project's only task). Finished projects then age off.
+    resolvedVisibleDays: 7,
+    isKanbanTask(t) {
+      if (!(t.tags || []).includes('ready')) return false;
+      if (t.status !== 'resolved') return true;
+      if (this.tasks.some(o => o.project === t.project && o.status !== 'resolved')) return true;
+      const resolvedAt = new Date(t.resolved);
+      return !isNaN(resolvedAt) && (Date.now() - resolvedAt) < this.resolvedVisibleDays * 864e5;
+    },
+    kanbanByStatus(status) { return this.tasks.filter(t => t.status === status && this.isKanbanTask(t)); },
+    async switchView(v) { this.view = v; await this.load(); },
+    async drop(e, status) {
+      const ref = this.dragId; this.dragId = null; this.dropTarget = null;
+      if (!ref) return;
+      const task = this.tasks.find(t => t.uuid === ref);
+      if (!task || task.status === status) return;
+      const r = await fetch(`/api/tasks/${ref}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+      const err = !r.ok ? ((await r.json()).error || 'move failed') : null;
+      await this.load(); // reload either way: confirms the move or reverts the card
+      // load() clears errors, so surface the drop's error only after it.
+      // (dstask refuses resolving tasks with unchecked `- [ ]` items.)
+      if (err) this.setError(err);
+    },
+    get grouped() {
+      const m = new Map();
+      for (const t of this.tasks) {
+        if (!m.has(t.project)) m.set(t.project, []);
+        m.get(t.project).push(t);
+      }
+      return [...m.entries()].sort((a, b) => (a[0] || '~').localeCompare(b[0] || '~'));
+    },
+    statusClass(s) {
+      return { active: 'bg-green-100 text-green-800', pending: 'bg-neutral-200', paused: 'bg-amber-100 text-amber-800',
+               deferred: 'bg-purple-100 text-purple-800', delegated: 'bg-pink-100 text-pink-800' }[s] || 'bg-neutral-200';
+    },
+    fmtDue(d) { if (!d) return ''; const dt = new Date(d); return isNaN(dt) ? '' : dt.toLocaleDateString(); },
+    async patchTask(t, fields) {
+      const r = await fetch(`/api/tasks/${t.uuid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields) });
+      const err = !r.ok ? ((await r.json()).error || 'update failed') : null;
+      await this.load();
+      if (err) this.setError(err);
+    },
+    setPriority(t, priority) { if (priority !== t.priority) this.patchTask(t, { priority }); },
+    setDue(t, value) {
+      if (!value || value === (t.due ? t.due.slice(0, 10) : '')) return;
+      // Noon UTC-ish local date, matching save(): avoids timezone day-shift.
+      this.patchTask(t, { due: new Date(value + 'T12:00:00').toISOString() });
+    },
+
+    async load() {
+      this.loading = true; this.clearError();
+      try {
+        // Kanban needs resolved tasks; the Projects view only shows open ones.
+        const [tr, sr, pr, templ] = await Promise.all([fetch('/api/tasks?includeResolved=' + (this.view === 'kanban')), fetch('/api/status'), fetch('/api/projects'), fetch('/api/templates')]);
+        if (!tr.ok) throw new Error('failed to load tasks');
+        this.tasks = await tr.json();
+        if (pr.ok) this.projects = await pr.json();
+        if (templ.ok) this.templates = await templ.json();
+        this.dirty = (await sr.json()).dirty;
+      } catch (e) { this.setError(e.message); }
+      this.loading = false;
+    },
+    async sync() {
+      const r = await fetch('/api/sync', { method: 'POST' });
+      const err = !r.ok ? ((await r.json()).error || 'sync failed') : null;
+      await this.load();
+      if (err) this.setError(err);
+    },
+    creatingTemplate: null,
+    async openNew(tpl) {
+      this.clearError();
+      this.editing = null; this.notesMode = 'split';
+      this.creatingTemplate = tpl || null;
+      this.form = { summary: '', notes: '', tags: '', project: '', priority: 'P2', status: 'pending', due: '', ready: false };
+      this.showModal = true;
+      if (this.creatingTemplate) {
+        // Prefill from the repo's template task so what you see (and edit)
+        // in the dialog is exactly what gets saved. Use the cached list
+        // entry rather than refetching; save() sends ?template=<uuid> so
+        // the backend re-derives notes/tags from the template on disk.
+        this.form.notes = this.creatingTemplate.notes || '';
+        this.form.tags = (this.creatingTemplate.tags || []).join(', ');
+      }
+    },
+    openEdit(t) {
+      this.clearError();
+      this.editing = t; this.notesMode = 'split';
+      this.form = { summary: t.summary, notes: t.notes || '', tags: (t.tags || []).join(', '),
+                    project: t.project || '', priority: t.priority || 'P2', status: t.status,
+                    due: t.due ? t.due.slice(0, 10) : '', ready: (t.tags || []).includes('ready') };
+      this.showModal = true;
+    },
+    syncReadyFromTags() { this.form.ready = this.form.tags.split(',').map(s => s.trim()).includes('ready'); },
+    syncTagsFromReady() {
+      const tags = this.form.tags.split(',').map(s => s.trim()).filter(Boolean);
+      const i = tags.indexOf('ready');
+      if (this.form.ready && i === -1) tags.push('ready');
+      if (!this.form.ready && i !== -1) tags.splice(i, 1);
+      this.form.tags = tags.join(', ');
+    },
+    async save() {
+      const payload = { summary: this.form.summary, notes: this.form.notes,
+        project: this.form.project || null,
+        tags: this.form.tags.split(',').map(s => s.trim()).filter(Boolean),
+        priority: this.form.priority, due: this.form.due ? new Date(this.form.due + 'T12:00:00').toISOString() : null };
+      let r;
+      if (this.editing) {
+        payload.status = this.form.status;
+        r = await fetch(`/api/tasks/${this.editing.uuid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      } else {
+        // Notes were prefilled from the template in openNew, so a plain
+        // create preserves whatever the user edited in the dialog.
+        const q = this.creatingTemplate ? '?template=' + encodeURIComponent(this.creatingTemplate.uuid) : '';
+        r = await fetch('/api/tasks' + q, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      }
+      if (!r.ok) { this.setError((await r.json()).error || 'save failed'); return; } // keep modal open so the error is visible
+      this.showModal = false; await this.load();
+    },
+
+  };
+}
+</script>
+</body>
+</html>
