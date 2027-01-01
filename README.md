@@ -48,7 +48,12 @@ One embedded `static/index.html`: Tailwind + HTMX + Alpine.js CDNs, kanban board
 ## Test
 
 ```sh
-go test ./...
+go vet ./... && go test ./...
+```
+
+Enable the versioned pre-commit hook (runs the same checks before every commit):
+```sh
+git config core.hooksPath .githooks
 ```
 
 Tests use a throwaway git repo in a temp dir — your real `~/.dstask` is never touched.
