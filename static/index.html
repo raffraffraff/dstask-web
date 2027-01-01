@@ -89,8 +89,9 @@
                      class="bg-white rounded shadow p-3 cursor-grab active:cursor-grabbing hover:shadow-md">
               <div class="flex items-start gap-2">
                 <span class="font-mono text-xs text-neutral-400" x-text="t.id"></span>
-                <p class="flex-1 font-medium leading-snug" x-text="t.summary"></p>
-                <button @click.stop="openEdit(t)" title="Edit" class="text-blue-600 text-sm leading-none shrink-0">✎ Edit</button>
+                <button @click.stop="openEdit(t)" title="Edit" class="flex-1 text-left font-medium leading-snug hover:underline"><span x-text="t.summary"></span></button>
+                <button @click.stop="openEdit(t)" title="Edit" aria-label="Edit" class="text-blue-600 leading-none shrink-0 hover:text-blue-800"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
+                <a :href="'/task/' + (t.id || t.uuid)" target="_blank" rel="noopener" @click.stop title="Open in tab" aria-label="Open in tab" class="text-neutral-500 leading-none shrink-0 hover:text-neutral-800"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
               </div>
               <div class="flex flex-wrap gap-1 mt-2 items-center text-xs">
                 <span class="px-1.5 py-0.5 rounded bg-neutral-100" x-text="t.project || '(no project)'"></span>
@@ -132,8 +133,9 @@
             <article x-data="{ priorityOpen: false, pickingDue: false }" class="bg-white rounded shadow p-3 hover:shadow-md">
               <div class="flex items-start gap-2">
                 <span class="font-mono text-xs text-neutral-400" x-text="t.id"></span>
-                <p class="flex-1 font-medium leading-snug" x-text="t.summary"></p>
-                <button @click.stop="openEdit(t)" title="Edit" class="text-blue-600 text-sm leading-none shrink-0">✎ Edit</button>
+                <button @click.stop="openEdit(t)" title="Edit" class="flex-1 text-left font-medium leading-snug hover:underline"><span x-text="t.summary"></span></button>
+                <button @click.stop="openEdit(t)" title="Edit" aria-label="Edit" class="text-blue-600 leading-none shrink-0 hover:text-blue-800"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
+                <a :href="'/task/' + (t.id || t.uuid)" target="_blank" rel="noopener" @click.stop title="Open in tab" aria-label="Open in tab" class="text-neutral-500 leading-none shrink-0 hover:text-neutral-800"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
               </div>
               <div class="flex flex-wrap gap-1 mt-2 items-center text-xs">
                 <span class="px-1.5 py-0.5 rounded" :class="statusClass(t.status)" x-text="t.status"></span>
