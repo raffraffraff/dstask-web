@@ -1,0 +1,38 @@
+#!/bin/sh
+# Pre-commit hook: check formatting, run go vet and the test suite,
+# and warn (non-blocking) if `go fix` would change anything.
+# Deliberately check-only: gofmt/go fix rewrite files, but the commit
+# contains the staged (pre-hook) versions, so auto-fixing here would
+# leave the index stale. Run `gofmt -w .` / `go fix ./...` manually,
+# review the diff, re-stage, then commit (see AGENT.md).
+# Enable with: git config core.hooksPath .githooks
+# Bypass (emergency only): git commit --no-verify
+set -eu
+
+# Go may not be on PATH (e.g. Homebrew Cellar install); see AGENT.md.
+if ! command -v go >/dev/null 2>&1 && [ -x /opt/homebrew/Cellar/go/1.27.5/bin/go ]; then
+  export PATH="/opt/homebrew/Cellar/go/1.27.5/bin:$PATH"
+fi
+
+# Hooks run from the repo root, but be explicit in case that changes.
+CDPATH='' cd -- "$(git rev-parse --show-toplevel)"
+
+# Format check (repo-wide; this is a small repo, and the tree is
+# expected to be clean). Fail instead of rewriting files in place.
+if unformatted=$(gofmt -l .); [ -n "$unformatted" ]; then
+  echo "pre-commit: unformatted Go files:" >&2
+  printf '%s\n' "$unformatted" >&2
+  echo "Run: gofmt -w .  then re-stage and commit." >&2
+  exit 1
+fi
+
+# Advisory only: `go fix` suggestions are style, not correctness, so
+# this warns instead of failing. (May need two passes to converge.)
+if ! fix_diff=$(go fix -diff ./... 2>&1); then
+  echo "pre-commit: WARNING: 'go fix ./...' would make changes:" >&2
+  printf '%s\n' "$fix_diff" >&2
+  echo "Consider running 'go fix ./...' (twice if needed), reviewing, re-staging." >&2
+fi
+
+echo "pre-commit: go vet ./... && go test ./..."
+go vet ./... && go test ./...
