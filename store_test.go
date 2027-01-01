@@ -91,6 +91,22 @@ func TestCreateListUpdateDoneSync(t *testing.T) {
 	_ = time.Now
 }
 
+func TestGetByIDAndUUID(t *testing.T) {
+	s := NewStore(fixtureRepo(t))
+	tasks, _ := s.List(false)
+	byID, err := s.Get(strconv.Itoa(tasks[0].ID))
+	if err != nil || byID.Summary != "Seed task" {
+		t.Fatalf("Get by ID: %v %+v", err, byID)
+	}
+	byUUID, err := s.Get(tasks[0].UUID)
+	if err != nil || byUUID.UUID != tasks[0].UUID {
+		t.Fatalf("Get by UUID: %v %+v", err, byUUID)
+	}
+	if _, err := s.Get("no-such-task"); err == nil {
+		t.Fatal("unknown ref should error")
+	}
+}
+
 func TestTemplatesAndUncheckedChecklist(t *testing.T) {
 	s := NewStore(fixtureRepo(t))
 	tpls, err := s.Templates()
