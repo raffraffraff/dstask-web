@@ -90,9 +90,35 @@ Config: `-repo` / `DSTASK_REPO` (default `~/.dstask`), `-host` / `HOST`
   from the template on disk. Deliberately **no** structured/field-based editor
   — spikes are edited as markdown, and dstask's own guardrail (refusing to
   resolve a task with an unchecked `- [ ]`) is what enforces the checklist.
-  A WYSIWYG editor was rejected: it risks reformatting the stored markdown.
-  Notes are edited in a split pane (source left, live marked.js preview
-  right) or a raw textarea; both bind to the same `form.notes` string.
+  Notes are edited in a Tiptap v3 WYSIWYG editor (ES modules via esm.sh,
+  pinned to 3.35.4) with a raw-markdown fallback; both bind to the same
+  `form.notes` string. The earlier rejection (WYSIWYG reformatting risk)
+  was revisited: dstask treats `Notes` as opaque except for the
+  `strings.Contains(notes, "- [ ] ")` resolve guard, and Tiptap's
+  TaskList/TaskItem serialise to exactly that. Untouched notes are saved
+  verbatim — only an actual editor edit re-serialises via
+  `editor.getMarkdown()`.
+  - **The Editor instance must never live in Alpine's reactive data.**
+    Alpine deeply proxies its `x-data` object, and a proxied Editor
+    breaks ProseMirror's state-identity checks: every command throws
+    `RangeError: Applying a mismatched transaction` while typing still
+    works (it goes through ProseMirror's own handlers). The instance
+    lives in a plain closure variable (`editorInstance` in `board()`);
+    the toolbar reads a separate reactive `editorReady` flag, and
+    toolbar commands run through `runCmd()` with `@mousedown.prevent`
+    so DOM focus stays in the editor. If you see that RangeError, check
+    for a proxied Editor first — focus/`.focus()` races are a red herring
+    (and the same bug makes `editor.commands.*` throw from `page.evaluate`
+    in Playwright, which is a handy repro).
+  - **esm.sh import pinning is load-bearing.** Import `@tiptap/*@3.35.4`
+    explicitly; bare `@3` resolves through `@tiptap/pm`, which re-exports
+    floating `prosemirror-*@^x` ranges. The npm equivalents are what
+    Playwright/jsdom verification should use (identical versions).
+  - The `#249` markdown-front-matter format (`.md` tasks, opt-in
+    `dstask migrate`) is not in the pinned v1.3.0. It does not change
+    the guard or the `Task.Notes` contract, so a dependency bump should
+    be API-compatible — but do not migrate a repo until all machines
+    run a version that can read `.md` tasks.
 - **Errors are dismissible** (× button, 6-second auto-dismiss, cleared on
   new actions) and save failures keep the modal open with the error inside
   it.
@@ -104,6 +130,20 @@ export PATH="/opt/homebrew/Cellar/go/1.27.5/bin:$PATH"   # Go lives here on this
 go run .                       # http://localhost:8080, repo ~/.dstask
 go vet ./... && go test ./...  # tests use a temp git repo; never touch ~/.dstask
 ```
+
+Pre-commit hook (`.githooks/pre-commit`, versioned — enable once per clone):
+```sh
+git config core.hooksPath .githooks
+```
+
+Browser verification: `go test` cannot exercise the Alpine/Tiptap
+frontend. For editor behaviour, drive the real page with Playwright
+(`playwright-core` + the headless Chromium shell) against a throwaway
+repo on a scratch port — select text with real keyboard events, click
+toolbar buttons with real mouse events, then assert on the DOM and on
+the saved notes via the API. jsdom reproductions are misleading here:
+the proxy bug above reproduces only in a real browser, and jsdom lacks
+`getClientRects`, which makes ProseMirror throw unrelated errors.
 
 ## Open items (see also `bugs.txt`)
 
