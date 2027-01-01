@@ -105,7 +105,7 @@ func TestTemplatesAndUncheckedChecklist(t *testing.T) {
 	}
 	// Resolving with an unchecked `- [ ]` must error (dstask's guardrail),
 	// and the task must stay open.
-	if _, err := s.Update(strconv.Itoa(created.ID), taskInput{Status: strPtr("resolved")}); err == nil {
+	if _, err := s.Update(strconv.Itoa(created.ID), taskInput{Status: new("resolved")}); err == nil {
 		t.Fatal("resolving task with unchecked checklist should error")
 	}
 	if tasks, _ := s.List(false); len(tasks) != 2 {
@@ -122,7 +122,7 @@ func TestKanbanStatusTransitions(t *testing.T) {
 	id := tasks[0].ID
 
 	move := func(to string) error {
-		_, err := s.Update(strconv.Itoa(id), taskInput{Status: strPtr(to)})
+		_, err := s.Update(strconv.Itoa(id), taskInput{Status: new(to)})
 		return err
 	}
 	if err := move("active"); err != nil {

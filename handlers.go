@@ -64,7 +64,8 @@ func decodeJSON(r *http.Request, v any) error {
 	return nil
 }
 
-func strPtr(s string) *string { return &s }
+//go:fix inline
+func strPtr(s string) *string { return new(s) }
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	data, err := staticFS.ReadFile("static/index.html")

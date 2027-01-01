@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -114,7 +115,7 @@ func (s *Store) NewFromTemplate(uuid string, in taskInput) (dstask.Task, error) 
 	if err != nil {
 		return dstask.Task{}, err
 	}
-	in.Notes = strPtr(tpl.Notes)
+	in.Notes = new(tpl.Notes)
 	// Inherit the template's tags, plus any the form added.
 	seen := map[string]bool{}
 	var tags []string
@@ -129,12 +130,7 @@ func (s *Store) NewFromTemplate(uuid string, in taskInput) (dstask.Task, error) 
 }
 
 func contains(ss []string, want string) bool {
-	for _, s := range ss {
-		if s == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ss, want)
 }
 
 func (s *Store) Create(in taskInput) (dstask.Task, error) {
