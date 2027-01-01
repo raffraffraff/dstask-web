@@ -158,6 +158,15 @@ func (s *Store) Create(in taskInput) (dstask.Task, error) {
 	return task, nil
 }
 
+// Get returns a single task by numeric ID or UUID (including resolved).
+func (s *Store) Get(ref string) (dstask.Task, error) {
+	ts, err := s.load(true)
+	if err != nil {
+		return dstask.Task{}, err
+	}
+	return findTask(ts, ref)
+}
+
 // findTask resolves a numeric ID (open tasks) or a UUID (any task, including
 // resolved ones, which dstask clears of their numeric ID on completion).
 func findTask(ts *dstask.TaskSet, ref string) (dstask.Task, error) {

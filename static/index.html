@@ -37,9 +37,9 @@
   .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div { text-decoration: line-through; color: #6b7280; }
 </style>
 </head>
-<body class="bg-neutral-100 text-neutral-900 h-screen flex flex-col overflow-hidden" x-data="board()" x-init="initEscape(); load()">
+<body class="bg-neutral-100 text-neutral-900 h-screen flex flex-col overflow-hidden" x-data="board()" x-init="initEscape(); init()">
 
-<header class="flex items-center gap-4 px-4 py-3 bg-white border-b sticky top-0 z-10">
+<header x-show="!isTaskPage" class="flex items-center gap-4 px-4 py-3 bg-white border-b sticky top-0 z-10">
   <h1 class="text-xl font-bold">dstask</h1>
   <span class="text-sm text-neutral-500" x-text="`${tasks.length} tasks`"></span>
   <nav class="flex rounded bg-neutral-200 p-0.5 text-sm">
@@ -68,7 +68,7 @@
   <button @click="clearError()" class="font-bold px-1" title="Dismiss">×</button>
 </div>
 
-<main class="p-4 overflow-x-auto flex-1 min-h-0 flex flex-col">
+<main x-show="!isTaskPage" class="p-4 overflow-x-auto flex-1 min-h-0 flex flex-col">
   <!-- Kanban: columns are statuses (Pending → Active → Paused → Resolved).
        Visibility is the 'ready' tag, not a status; resolved tasks only show
        while their project still has open work. -->
@@ -165,8 +165,8 @@
 </main>
 
 <!-- Edit / create dialog: Alpine owns the form, HTMX refreshes the board via hx-get on /api/tasks -->
-<div x-show="showModal" x-cloak class="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
-  <form @submit.prevent="save()" class="bg-white rounded-lg shadow-xl w-full max-w-4xl h-[90vh] max-h-[90vh] flex flex-col p-5">
+<div x-show="showModal" x-cloak :class="isTaskPage ? 'p-4 flex-1 min-h-0 overflow-y-auto' : 'fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4'">
+  <form @submit.prevent="save()" :class="isTaskPage ? 'h-auto' : 'h-[90vh] max-h-[90vh]'" class="bg-white rounded-lg shadow-xl w-full max-w-4xl flex flex-col p-5">
   <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
     <h2 class="text-lg font-bold" x-text="editing ? 'Edit task ' + editing.id : (creatingTemplate ? 'New from ' + creatingTemplate.summary : 'New task')"></h2>
     <p x-show="error" class="px-3 py-2 bg-red-100 text-red-800 text-sm rounded" x-text="error"></p>
@@ -222,7 +222,8 @@
     </div>
   </div>
     <div class="shrink-0 flex justify-end gap-2 pt-3 mt-3 border-t">
-      <button type="button" @click="closeModal()" class="px-3 py-1.5 rounded bg-neutral-200 text-sm">Cancel</button>
+      <button type="button" x-show="!isTaskPage" @click="closeModal()" class="px-3 py-1.5 rounded bg-neutral-200 text-sm">Cancel</button>
+      <button type="button" x-show="isTaskPage" @click="goBack()" class="px-3 py-1.5 rounded bg-neutral-200 text-sm">← Back</button>
       <button class="px-3 py-1.5 rounded bg-blue-600 text-white text-sm">Save</button>
     </div>
   </form>
@@ -242,6 +243,7 @@ function board() {
     kanbanColumns: ['pending', 'active', 'paused', 'resolved'],
     priorities: ['P0', 'P1', 'P2', 'P3'],
     showModal: false, editing: null, notesMode: 'wysiwyg', editorReady: false, editorTick: 0, notesDirty: false, originalNotes: '', mountSeq: 0,
+    isTaskPage: false, pageRef: '',
     // Mirrors dstask.VALID_STATUS_TRANSITIONS; deferred/delegated have no
     // transitions in dstask, so they are not offered here.
     transitions: { pending: ['pending', 'active', 'resolved'], active: ['active', 'paused', 'resolved'],
@@ -300,9 +302,29 @@ function board() {
       // Native listener (not an Alpine @keydown handler) so ESC works
       // regardless of which element has focus — e.g. right after clicking
       // a card, focus is still on the card, not inside the dialog.
+      // On a /task/:id page ESC has no function: the page is a real URL,
+      // so leaving it is the browser Back button's job.
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && this.showModal) this.closeModal();
+        if (e.key === 'Escape' && !this.isTaskPage && this.showModal) this.closeModal();
       });
+    },
+    async init() {
+      const m = location.pathname.match(/^\/task\/([^/]+)$/);
+      if (!m) { this.load(); return; }
+      this.isTaskPage = true; this.pageRef = decodeURIComponent(m[1]);
+      try { const pr = await fetch('/api/projects'); if (pr.ok) this.projects = await pr.json(); } catch {}
+      await this.openTaskPage();
+    },
+    goBack() {
+      // Back to the board when we arrived from it; a direct/bookmarked
+      // load has nothing useful to go back to, so go home instead.
+      if (document.referrer && new URL(document.referrer).origin === location.origin) history.back();
+      else location.assign('/');
+    },
+    async openTaskPage() {
+      const r = await fetch('/api/tasks/' + encodeURIComponent(this.pageRef));
+      if (!r.ok) { this.setError((await r.json().catch(() => ({}))).error || 'task not found'); return; }
+      this.openEdit(await r.json());
     },
     form: { summary: '', notes: '', tags: '', project: '', priority: 'P2', status: 'pending', due: '', ready: false },
 
@@ -428,8 +450,10 @@ function board() {
         const q = this.creatingTemplate ? '?template=' + encodeURIComponent(this.creatingTemplate.uuid) : '';
         r = await fetch('/api/tasks' + q, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       }
-      if (!r.ok) { this.setError((await r.json()).error || 'save failed'); return; } // keep modal open so the error is visible
-      this.destroyEditor(); this.showModal = false; await this.load();
+      if (!r.ok) { this.setError((await r.json()).error || 'save failed'); return; } // keep modal/page open so the error is visible
+      this.destroyEditor();
+      if (this.isTaskPage) { await this.openTaskPage(); return; } // stay on the bookmarkable URL, reloaded
+      this.showModal = false; await this.load();
     },
 
   };

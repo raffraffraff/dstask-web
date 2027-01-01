@@ -113,6 +113,15 @@ func (s *server) handleListTasks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, tasks)
 }
 
+func (s *server) handleGetTask(w http.ResponseWriter, r *http.Request) {
+	task, err := s.store.Get(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, task)
+}
+
 func (s *server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 	var in taskInput
 	if err := decodeJSON(r, &in); err != nil {

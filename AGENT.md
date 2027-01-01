@@ -50,7 +50,10 @@ Key store invariants:
 
 | Method | Path | Notes |
 |---|---|---|
+| GET | `/` | Kanban/Projects board |
+| GET | `/task/{id\|uuid}` | Standalone task page (same form as the edit dialog; bookmarkable, reloadable, ESC does nothing, Back returns to the board or `/`) |
 | GET | `/api/tasks?includeResolved=true` | JSON array of `dstask.Task` |
+| GET | `/api/tasks/{id\|uuid}` | One task (including resolved) — backs the `/task/{id}` page |
 | POST | `/api/tasks` | `{summary, notes?, tags?, project?, priority?, due?}` |
 | PATCH | `/api/tasks/{id\|uuid}` | Only supplied fields change; `status` validated against dstask's allowed transitions |
 | POST | `/api/tasks/{id\|uuid}/done` | Marks resolved |
