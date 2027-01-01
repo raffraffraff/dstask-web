@@ -135,6 +135,21 @@ Pre-commit hook (`.githooks/pre-commit`, versioned — enable once per clone):
 ```sh
 git config core.hooksPath .githooks
 ```
+The hook is check-only: `gofmt -l` (fails on unformatted files), a
+non-blocking `go fix -diff` warning, then `go vet ./... && go test ./...`. Before committing, also run the
+rewriting tools by hand and review what they changed:
+```sh
+gofmt -w .        # formatting only
+go fix ./...     # idiom modernisation (new(expr), slices.Contains, ...)
+# Preview without applying: go fix -diff ./...  (exits non-zero if
+# there is a diff, like gofmt -l). Note it may need two passes to
+# converge — see below.
+```
+`go fix` is deliberately **not** in the hook: it rewrites the working
+tree, but a commit contains the staged versions, so auto-fixing in a
+hook leaves the index stale unless it re-stages (surprising, and it can
+sweep in unrelated changes). Its suggestions are style, not
+correctness — apply, eyeball the diff, re-stage, then commit.
 
 Browser verification: `go test` cannot exercise the Alpine/Tiptap
 frontend. For editor behaviour, drive the real page with Playwright
