@@ -44,7 +44,7 @@
   <span class="text-sm text-neutral-500" x-text="`${tasks.length} tasks`"></span>
   <nav class="flex rounded bg-neutral-200 p-0.5 text-sm">
     <button @click="switchView('kanban')" :class="view === 'kanban' ? 'bg-white shadow font-medium' : 'text-neutral-600'" class="px-3 py-1 rounded">Kanban</button>
-    <button @click="switchView('board')" :class="view === 'board' ? 'bg-white shadow font-medium' : 'text-neutral-600'" class="px-3 py-1 rounded">Projects</button>
+    <button @click="switchView('backlog')" :class="view === 'backlog' ? 'bg-white shadow font-medium' : 'text-neutral-600'" class="px-3 py-1 rounded">Backlog</button>
   </nav>
   <div class="ml-auto flex items-center gap-2">
     <div class="relative" x-data="{ newMenu: false }">
@@ -70,7 +70,7 @@
 
 <main x-show="!isTaskPage" class="p-4 overflow-x-auto flex-1 min-h-0 flex flex-col">
   <!-- Kanban: columns are statuses (Pending → Active → Paused → Resolved).
-       Visibility is the 'ready' tag, not a status; resolved tasks only show
+       Visibility is the 'kanban:true' tag, not a status; resolved tasks only show
        while their project still has open work. -->
   <div x-show="view === 'kanban'" class="flex gap-4 items-stretch min-w-max flex-1 min-h-0">
     <template x-for="status in kanbanColumns" :key="status">
@@ -103,9 +103,12 @@
                     </template>
                   </span>
                 </span>
-                <template x-for="tag in t.tags || []" :key="tag">
-                  <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700" x-text="'#' + tag"></span>
-                </template>
+                <div class="flex flex-wrap gap-1 mt-2 items-center text-xs">
+                  <button @click.stop="openTags(t)" title="Edit tags" aria-label="Edit tags" class="text-blue-700 hover:text-blue-900 shrink-0"><svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg></button>
+                  <template x-for="tag in visibleTags(t)" :key="tag">
+                    <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700" x-text="displayTag(tag)"></span>
+                  </template>
+                </div>
                 <span class="inline-flex items-center gap-1">
                   <button @click.stop="pickingDue = true; $nextTick(() => { const el = $refs.dueInput; if (el) { el.focus(); if (el.showPicker) el.showPicker(); } })" title="Change due date" class="text-neutral-500 hover:text-neutral-800" :class="!t.due ? 'italic' : ''" x-text="t.due ? fmtDue(t.due) : 'No due date'"></button>
                   <input x-show="pickingDue" x-ref="dueInput" type="date" :value="t.due ? t.due.slice(0, 10) : ''"
@@ -120,8 +123,10 @@
     </template>
   </div>
 
-  <!-- Projects (backlog): columns are projects, all open tasks. -->
-  <div x-show="view === 'board'" class="flex gap-4 items-stretch min-w-max flex-1 min-h-0">
+  <!-- Backlog: columns are projects, pending tasks not yet on the Kanban
+       (no 'kanban:true' tag). Dragging a card onto the Kanban target
+       adds 'kanban:true', moving it to the Kanban view. -->
+  <div x-show="view === 'backlog'" class="flex gap-4 items-stretch min-w-max flex-1 min-h-0">
     <template x-for="[project, list] in grouped" :key="project">
       <section class="w-80 shrink-0 bg-neutral-200/60 rounded-lg p-2 flex flex-col">
         <h2 class="font-semibold px-1 py-1 flex justify-between">
@@ -130,7 +135,8 @@
         </h2>
         <div class="space-y-2 flex-1">
           <template x-for="t in list" :key="t.uuid">
-            <article x-data="{ priorityOpen: false, pickingDue: false }" class="bg-white rounded shadow p-3 hover:shadow-md">
+            <article draggable="true" x-data="{ priorityOpen: false, pickingDue: false }" @dragstart="dragId = t.uuid" @dragend="dragId = null; dropTarget = null"
+                     class="bg-white rounded shadow p-3 cursor-grab active:cursor-grabbing hover:shadow-md">
               <div class="flex items-start gap-2">
                 <span class="font-mono text-xs text-neutral-400" x-text="t.id"></span>
                 <button @click.stop="openEdit(t)" title="Edit" class="flex-1 text-left font-medium leading-snug hover:underline"><span x-text="t.summary"></span></button>
@@ -147,9 +153,12 @@
                     </template>
                   </span>
                 </span>
-                <template x-for="tag in t.tags || []" :key="tag">
-                  <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700" x-text="'#' + tag"></span>
-                </template>
+                <div class="flex flex-wrap gap-1 mt-2 items-center text-xs">
+                  <button @click.stop="openTags(t)" title="Edit tags" aria-label="Edit tags" class="text-blue-700 hover:text-blue-900 shrink-0"><svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg></button>
+                  <template x-for="tag in visibleTags(t)" :key="tag">
+                    <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700" x-text="displayTag(tag)"></span>
+                  </template>
+                </div>
                 <span class="inline-flex items-center gap-1">
                   <button @click.stop="pickingDue = true; $nextTick(() => { const el = $refs.dueInput; if (el) { el.focus(); if (el.showPicker) el.showPicker(); } })" title="Change due date" class="text-neutral-500 hover:text-neutral-800" :class="!t.due ? 'italic' : ''" x-text="t.due ? fmtDue(t.due) : 'No due date'"></button>
                   <input x-show="pickingDue" x-ref="dueInput" type="date" :value="t.due ? t.due.slice(0, 10) : ''"
@@ -162,6 +171,12 @@
         </div>
       </section>
     </template>
+    <section @dragover.prevent="dropTarget = 'kanban'" @drop="dropToKanban($event)" @dragleave="dropTarget === 'kanban' && (dropTarget = null)"
+             :class="dropTarget === 'kanban' ? 'ring-2 ring-blue-400 bg-blue-50' : ''"
+             class="w-64 shrink-0 bg-neutral-200/60 rounded-lg p-2 min-h-24 flex flex-col items-center justify-center text-neutral-500 text-sm border-2 border-dashed border-neutral-300">
+      <span class="font-semibold text-base">Kanban</span>
+      <span>Drop here to add to Kanban</span>
+    </section>
   </div>
   <p x-show="!tasks.length && !loading" class="text-neutral-500 p-4">No tasks.</p>
 </main>
@@ -194,7 +209,7 @@
         <input x-model="form.tags" @input="syncReadyFromTags()" class="mt-1 w-full border rounded px-2 py-1.5" placeholder="spike, review"></label>
       <label class="text-sm flex items-center gap-2 pt-5">
         <input type="checkbox" x-model="form.ready" @change="syncTagsFromReady()" class="w-4 h-4">
-        Ready — show on Kanban board</label>
+        Show on Kanban board</label>
     </div>
     <!-- Notes editor: Tiptap WYSIWYG over form.notes, with a raw
          markdown fallback. WYSIWYG serialises via editor.getMarkdown()
@@ -231,6 +246,24 @@
   </form>
 </div>
 
+<!-- Tag editor: no title, just an input and checkbox lists. -->
+<div x-show="showTagModal" x-cloak @click.self="closeTags()" class="fixed inset-0 z-30 flex items-start justify-center bg-black/40 p-4 pt-16">
+  <div @click.stop class="bg-white rounded-lg shadow-xl w-full max-w-sm p-4 relative">
+    <button @click="closeTags()" title="Close" aria-label="Close" class="absolute top-2 right-3 text-neutral-500 hover:text-neutral-800 font-bold">×</button>
+    <form @submit.prevent="addTag()">
+      <input x-model="tagInput" placeholder="tag name" class="w-full border rounded px-2 py-1.5 text-sm">
+    </form>
+    <div class="mt-3 space-y-1 text-sm max-h-64 overflow-y-auto">
+      <template x-for="tag in tagTags" :key="tag">
+        <label class="flex items-center gap-2 py-0.5 cursor-pointer"><input type="checkbox" :checked="true" @change="toggleTag(tag, $event.target.checked)" class="w-4 h-4"><span x-text="tag"></span></label>
+      </template>
+      <template x-for="tag in knownTags" :key="tag">
+        <label class="flex items-center gap-2 py-0.5 cursor-pointer"><input type="checkbox" :checked="false" @change="toggleTag(tag, $event.target.checked)" class="w-4 h-4"><span x-text="tag"></span></label>
+      </template>
+    </div>
+  </div>
+</div>
+
 <script>
 function board() {
   // The Tiptap Editor instance lives OUTSIDE the returned object on
@@ -246,6 +279,7 @@ function board() {
     priorities: ['P0', 'P1', 'P2', 'P3'],
     showModal: false, editing: null, notesMode: 'wysiwyg', editorReady: false, editorTick: 0, notesDirty: false, originalNotes: '', mountSeq: 0,
     isTaskPage: false, pageRef: '',
+    showTagModal: false, tagTaskUuid: '', tagTags: [], tagSystemTags: [], tagInput: '',
     // Mirrors dstask.VALID_STATUS_TRANSITIONS; deferred/delegated have no
     // transitions in dstask, so they are not offered here.
     transitions: { pending: ['pending', 'active', 'resolved'], active: ['active', 'paused', 'resolved'],
@@ -307,7 +341,7 @@ function board() {
       // On a /task/:id page ESC has no function: the page is a real URL,
       // so leaving it is the browser Back button's job.
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !this.isTaskPage && this.showModal) this.closeModal();
+        if (e.key === 'Escape' && !this.isTaskPage) { if (this.showTagModal) this.closeTags(); else if (this.showModal) this.closeModal(); }
       });
     },
     async init() {
@@ -330,13 +364,24 @@ function board() {
     },
     form: { summary: '', notes: '', tags: '', project: '', priority: 'P2', status: 'pending', due: '', ready: false },
 
-    // Kanban membership: 'ready' tag gates entry. Resolved tasks linger
+    // System tags are UI conventions, not ordinary tags:
+    //   'type:<name>' marks a task's type/template (sticky: hidden from
+    //     the tag editor, preserved on every save).
+    //   'kanban:true' gates Kanban membership (set by dragging a Backlog
+    //     card onto the Kanban target, or via the edit dialog).
+    // Legacy 'ready' is still honoured so pre-existing tasks keep working.
+    isSystemTag(tag) { return tag === 'ready' || tag.startsWith('type:') || tag.startsWith('kanban:'); },
+    isKanbanEnabled(t) { return (t.tags || []).includes('kanban:true') || (t.tags || []).includes('ready'); },
+    visibleTags(t) { return (t.tags || []).filter(tag => !tag.startsWith('kanban:') && tag !== 'ready'); },
+    displayTag(tag) { return tag.startsWith('type:') ? tag.slice(5) : tag; },
+
+    // Kanban membership: 'kanban:true' tag gates entry. Resolved tasks linger
     // while their project still has open work, and for a short grace period
     // after completion (so a just-resolved task does not vanish instantly
     // when it was its project's only task). Finished projects then age off.
     resolvedVisibleDays: 7,
     isKanbanTask(t) {
-      if (!(t.tags || []).includes('ready')) return false;
+      if (!this.isKanbanEnabled(t)) return false;
       if (t.status !== 'resolved') return true;
       if (this.tasks.some(o => o.project === t.project && o.status !== 'resolved')) return true;
       const resolvedAt = new Date(t.resolved);
@@ -356,9 +401,21 @@ function board() {
       // (dstask refuses resolving tasks with unchecked `- [ ]` items.)
       if (err) this.setError(err);
     },
+    async dropToKanban(e) {
+      const ref = this.dragId; this.dragId = null; this.dropTarget = null;
+      if (!ref) return;
+      const task = this.tasks.find(t => t.uuid === ref);
+      if (!task || this.isKanbanEnabled(task)) return;
+      const tags = (task.tags || []).filter(tag => !tag.startsWith('kanban:') && tag !== 'ready');
+      tags.push('kanban:true');
+      const r = await fetch(`/api/tasks/${ref}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tags }) });
+      const err = !r.ok ? ((await r.json()).error || 'move failed') : null;
+      await this.load(); // reload either way: confirms the move or reverts the card
+      if (err) this.setError(err);
+    },
     get grouped() {
       const m = new Map();
-      for (const t of this.tasks) {
+      for (const t of this.tasks.filter(t => t.status === 'pending' && !this.isKanbanEnabled(t))) {
         if (!m.has(t.project)) m.set(t.project, []);
         m.get(t.project).push(t);
       }
@@ -381,11 +438,53 @@ function board() {
       // Noon UTC-ish local date, matching save(): avoids timezone day-shift.
       this.patchTask(t, { due: new Date(value + 'T12:00:00').toISOString() });
     },
+    get knownTags() {
+      // All non-system tags seen on loaded tasks or templates (templates
+      // surface type tags before any task carries them), minus this
+      // task's current tags. Sorted for a stable list.
+      const current = new Set(this.tagTags);
+      const seen = new Set();
+      for (const src of [...this.tasks, ...this.templates]) for (const tag of src.tags || []) if (!current.has(tag) && !this.isSystemTag(tag)) seen.add(tag);
+      return [...seen].sort((a, b) => a.localeCompare(b));
+    },
+    openTags(t) {
+      this.tagTaskUuid = t.uuid;
+      this.tagTags = (t.tags || []).filter(tag => !this.isSystemTag(tag));
+      this.tagSystemTags = (t.tags || []).filter(tag => this.isSystemTag(tag));
+      this.tagInput = ''; this.showTagModal = true;
+    },
+    closeTags() { this.showTagModal = false; this.tagTaskUuid = ''; this.tagTags = []; this.tagSystemTags = []; this.tagInput = ''; },
+    async saveTags(tags) {
+      // System tags (type:, kanban:, legacy ready) are sticky: always
+      // re-sent verbatim alongside the editable ones.
+      const all = [...this.tagSystemTags, ...tags];
+      const r = await fetch(`/api/tasks/${this.tagTaskUuid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tags: all }) });
+      const err = !r.ok ? ((await r.json()).error || 'update failed') : null;
+      await this.load(); // card re-renders from the fresh task list
+      // Resync the modal from the authoritative loaded task on both paths:
+      // on success that's the new state; on failure, the checkbox must not lie.
+      const fresh = this.tasks.find(t => t.uuid === this.tagTaskUuid);
+      if (fresh) {
+        this.tagTags = (fresh.tags || []).filter(tag => !this.isSystemTag(tag));
+        this.tagSystemTags = (fresh.tags || []).filter(tag => this.isSystemTag(tag));
+      }
+      if (err) this.setError(err);
+    },
+    toggleTag(tag, on) {
+      const tags = on ? [...this.tagTags, tag] : this.tagTags.filter(x => x !== tag);
+      this.saveTags(tags);
+    },
+    addTag() {
+      const tag = this.tagInput.trim().replace(/^#+/, '');
+      this.tagInput = '';
+      if (!tag || this.tagTags.includes(tag) || this.isSystemTag(tag)) return;
+      this.saveTags([...this.tagTags, tag]);
+    },
 
     async load() {
       this.loading = true; this.clearError();
       try {
-        // Kanban needs resolved tasks; the Projects view only shows open ones.
+        // Kanban needs resolved tasks; the Backlog only shows open ones.
         const [tr, sr, pr, templ] = await Promise.all([fetch('/api/tasks?includeResolved=' + (this.view === 'kanban')), fetch('/api/status'), fetch('/api/projects'), fetch('/api/templates')]);
         if (!tr.ok) throw new Error('failed to load tasks');
         this.tasks = await tr.json();
@@ -424,17 +523,15 @@ function board() {
       this.editing = t; this.notesMode = 'wysiwyg'; this.notesDirty = false;
       this.form = { summary: t.summary, notes: t.notes || '', tags: (t.tags || []).join(', '),
                     project: t.project || '', priority: t.priority || 'P2', status: t.status,
-                    due: t.due ? t.due.slice(0, 10) : '', ready: (t.tags || []).includes('ready') };
+                    due: t.due ? t.due.slice(0, 10) : '', ready: this.isKanbanEnabled(t) };
       this.originalNotes = this.form.notes;
       this.showModal = true;
       this.mountEditor();
     },
-    syncReadyFromTags() { this.form.ready = this.form.tags.split(',').map(s => s.trim()).includes('ready'); },
+    syncReadyFromTags() { const tags = this.form.tags.split(',').map(s => s.trim()); this.form.ready = tags.includes('kanban:true') || tags.includes('ready'); },
     syncTagsFromReady() {
-      const tags = this.form.tags.split(',').map(s => s.trim()).filter(Boolean);
-      const i = tags.indexOf('ready');
-      if (this.form.ready && i === -1) tags.push('ready');
-      if (!this.form.ready && i !== -1) tags.splice(i, 1);
+      const tags = this.form.tags.split(',').map(s => s.trim()).filter(Boolean).filter(tag => !tag.startsWith('kanban:') && tag !== 'ready');
+      if (this.form.ready) tags.push('kanban:true');
       this.form.tags = tags.join(', ');
     },
     async save() {
