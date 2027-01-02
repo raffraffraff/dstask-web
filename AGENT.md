@@ -71,11 +71,18 @@ Config: `-repo` / `DSTASK_REPO` (default `~/.dstask`), `-host` / `HOST`
 
 - **Two views.** Kanban (default): columns are dstask **statuses** —
   Pending → Active → Paused → Resolved. Drag-and-drop issues a
-  `PATCH {status}`. Projects view: columns are projects, open tasks only
-  (the backlog). Kanban membership is gated by the **`ready` tag**, not a
-  status — grooming = tagging. Resolved tasks linger in the Resolved column
-  while their project still has open work, plus a 7-day grace period after
-  completion, then age off. Nothing is ever deleted from the repo.
+  `PATCH {status}`. Backlog view: columns are projects, only `pending`
+  tasks that are not yet on the Kanban. Kanban membership is gated by the
+  **`kanban:true` tag**, not a status — dragging a Backlog card onto the
+  Kanban drop target sets it (legacy `ready` is still honoured). Resolved
+  tasks linger in the Resolved column while their project still has open
+  work, plus a 7-day grace period after completion, then age off. Nothing
+  is ever deleted from the repo.
+- **System tags** (UI conventions, preserved verbatim by the tag editor):
+  `type:<name>` marks a task's type/template — sticky, hidden from the
+  tag editor, shown on cards as just `<name>`. `kanban:true` / legacy
+  `ready` gate Kanban membership and are hidden from cards and the tag
+  editor. Templates should carry `type:<name>` instead of a bare tag.
 - **Status transitions are dstask's, enforced.** `pending → active`,
   `active ↔ paused`, `* → resolved`. No reopening resolved tasks, no
   `active → pending`, no `deferred`/`delegated` (dstask stubs with no
