@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dstask</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="https://unpkg.com/htmx.org@2.0.4"></script>
 <script src="https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js" defer></script>
 <style>
   .prose-notes { overflow-wrap: anywhere; }
@@ -208,7 +207,7 @@
   </div>
 </main>
 
-<!-- Edit / create dialog: Alpine owns the form, HTMX refreshes the board via hx-get on /api/tasks -->
+<!-- Edit / create dialog: Alpine owns the form; save() PATCHes/POSTs then reloads the board. -->
 <div x-show="showModal" x-cloak :class="isTaskPage ? 'p-4 flex-1 min-h-0 overflow-y-auto' : 'fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4'">
   <form @submit.prevent="save()" :class="isTaskPage ? 'h-auto' : 'h-[90vh] max-h-[90vh]'" class="bg-white rounded-lg shadow-xl w-full max-w-4xl flex flex-col p-5">
   <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
@@ -250,15 +249,7 @@
         <!-- @mousedown.prevent keeps DOM focus in the editor, so the
              command chain runs against current ProseMirror state instead
              of racing a blur/selection transaction. -->
-        <div class="flex flex-wrap items-center gap-1 p-2 border-b bg-neutral-50" x-show="editorReady">
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleTaskList())" :class="isActive('taskList') ? 'bg-blue-600 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded" title="Toggle checklist">☑ Checklist</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleHeading({ level: 2 }))" :class="isActive('heading', { level: 2 }) ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-bold rounded">H2</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleBold())" :class="isActive('bold') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-bold rounded">B</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleItalic())" :class="isActive('italic') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm italic rounded">I</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleBulletList())" :class="isActive('bulletList') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded">• List</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleOrderedList())" :class="isActive('orderedList') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded">1. List</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleCode())" :class="isActive('code') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-mono rounded">&lt;/&gt;</button>
-        </div>
+        <div data-editor-toolbar></div>
         <div x-ref="notesEditor" class="notes-bounds prose-notes text-sm px-3 py-2"></div>
         <p x-show="!editorReady" class="notes-bounds px-3 py-2 text-sm text-neutral-500">Loading editor…</p>
       </div>
@@ -294,15 +285,7 @@
         <button type="button" @click="toggleNotesMode()" class="text-blue-600" x-text="notesMode === 'wysiwyg' ? 'Show raw markdown' : 'Edit visually'"></button>
       </div>
       <div x-show="notesMode === 'wysiwyg'" class="mt-1 border rounded overflow-hidden">
-        <div class="flex flex-wrap items-center gap-1 p-2 border-b bg-neutral-50" x-show="editorReady">
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleTaskList())" :class="isActive('taskList') ? 'bg-blue-600 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded" title="Toggle checklist">☑ Checklist</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleHeading({ level: 2 }))" :class="isActive('heading', { level: 2 }) ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-bold rounded">H2</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleBold())" :class="isActive('bold') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-bold rounded">B</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleItalic())" :class="isActive('italic') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm italic rounded">I</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleBulletList())" :class="isActive('bulletList') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded">• List</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleOrderedList())" :class="isActive('orderedList') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded">1. List</button>
-          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleCode())" :class="isActive('code') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-mono rounded">&lt;/&gt;</button>
-        </div>
+        <div data-editor-toolbar></div>
         <div x-ref="tplNotesEditor" class="notes-bounds prose-notes text-sm px-3 py-2"></div>
         <p x-show="!editorReady" class="notes-bounds px-3 py-2 text-sm text-neutral-500">Loading editor…</p>
       </div>
@@ -333,6 +316,22 @@
   </div>
 </div>
 
+<template id="editor-toolbar">
+        <div class="flex flex-wrap items-center gap-1 p-2 border-b bg-neutral-50" x-show="editorReady">
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleTaskList())" :class="isActive('taskList') ? 'bg-blue-600 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded" title="Toggle checklist">☑ Checklist</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleHeading({ level: 2 }))" :class="isActive('heading', { level: 2 }) ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-bold rounded">H2</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleBold())" :class="isActive('bold') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-bold rounded">B</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleItalic())" :class="isActive('italic') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm italic rounded">I</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleBulletList())" :class="isActive('bulletList') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded">• List</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleOrderedList())" :class="isActive('orderedList') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded">1. List</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleCode())" :class="isActive('code') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-mono rounded">&lt;/&gt;</button>
+        </div>
+      </template>
+<script>
+  // The two notes editors share one toolbar; clone it in before Alpine
+  // (deferred) initialises so the x- directives are processed normally.
+  document.querySelectorAll('[data-editor-toolbar]').forEach(el => el.replaceWith(document.getElementById('editor-toolbar').content.cloneNode(true)));
+</script>
 <script>
 function board() {
   // The Tiptap Editor instance lives OUTSIDE the returned object on
@@ -349,7 +348,6 @@ function board() {
     showModal: false, editing: null, notesMode: 'wysiwyg', editorReady: false, editorTick: 0, notesDirty: false, originalNotes: '', mountSeq: 0,
     isTaskPage: false, pageRef: '', isSettingsPage: false,
     showTplModal: false, tplEditing: null, tplForm: { name: '', type: '', priority: 'P2', notes: '' }, tplOriginalNotes: '', tplNotesDirty: false, editorForTemplate: false,
-    isTaskPage: false, pageRef: '',
     showTagModal: false, tagTaskUuid: '', tagTags: [], tagSystemTags: [], tagInput: '',
     // Mirrors dstask.VALID_STATUS_TRANSITIONS; deferred/delegated have no
     // transitions in dstask, so they are not offered here.
@@ -357,6 +355,28 @@ function board() {
                    paused: ['paused', 'active', 'resolved'], resolved: ['resolved'],
                    deferred: ['deferred'], delegated: ['delegated'], template: ['template'] },
     get allowedStatuses() { return this.transitions[this.editing?.status || 'pending'] || ['pending']; },
+    // Single fetch wrapper: JSON body in, {ok, data, error} out. Callers
+    // decide whether a failure keeps a modal open or reloads the board.
+    async request(url, { method = 'GET', body } = {}) {
+      const opts = { method, headers: body ? { 'Content-Type': 'application/json' } : {} };
+      if (body) opts.body = JSON.stringify(body);
+      try {
+        const r = await fetch(url, opts);
+        const data = await r.json().catch(() => ({}));
+        return r.ok ? { ok: true, data } : { ok: false, error: data.error || `request failed (${r.status})` };
+      } catch (e) { return { ok: false, error: e.message }; }
+    },
+    // Mount the Tiptap editor for a form ('form' or 'tplForm'), wiring its
+    // onUpdate back into that form's notes + dirty flag.
+    mountNotesEditor(refName, target) {
+      const isTpl = target === 'tplForm';
+      const original = isTpl ? this.tplForm.notes : this.form.notes;
+      if (isTpl) this.tplOriginalNotes = original; else this.originalNotes = original;
+      this.mountEditor(refName, original, md => {
+        if (isTpl) { this.tplForm.notes = md; this.tplNotesDirty = true; }
+        else { this.form.notes = md; this.notesDirty = true; }
+      });
+    },
     setError(msg) { this.clearError(); this.error = msg;
       this.errorTimer = setTimeout(() => this.clearError(), 6000); },
     clearError() { this.error = ''; if (this.errorTimer) clearTimeout(this.errorTimer); this.errorTimer = null; },
@@ -401,8 +421,7 @@ function board() {
         this.notesMode = 'raw';
       } else {
         // Re-parse whatever raw markdown is present; raw edits are kept.
-        if (tpl) { this.tplOriginalNotes = this.tplForm.notes; this.mountEditor('tplNotesEditor', this.tplOriginalNotes, md => { this.tplForm.notes = md; this.tplNotesDirty = true; }); }
-        else { this.originalNotes = this.form.notes; this.mountEditor('notesEditor', this.originalNotes, md => { this.form.notes = md; this.notesDirty = true; }); }
+        this.mountNotesEditor(tpl ? 'tplNotesEditor' : 'notesEditor', tpl ? 'tplForm' : 'form');
         this.notesMode = 'wysiwyg';
       }
     },
@@ -431,9 +450,9 @@ function board() {
       else location.assign('/');
     },
     async openTaskPage() {
-      const r = await fetch('/api/tasks/' + encodeURIComponent(this.pageRef));
-      if (!r.ok) { this.setError((await r.json().catch(() => ({}))).error || 'task not found'); return; }
-      this.openEdit(await r.json());
+      const res = await this.request('/api/tasks/' + encodeURIComponent(this.pageRef));
+      if (!res.ok) { this.setError(res.error); return; }
+      this.openEdit(res.data);
     },
     // form.systemTags holds UI-convention tags (type:*, kanban:*, legacy
     // 'ready') that are never shown in the Tags field; they are re-sent
@@ -470,12 +489,11 @@ function board() {
       if (!ref) return;
       const task = this.tasks.find(t => t.uuid === ref);
       if (!task || task.status === status) return;
-      const r = await fetch(`/api/tasks/${ref}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
-      const err = !r.ok ? ((await r.json()).error || 'move failed') : null;
+      const res = await this.request(`/api/tasks/${ref}`, { method: 'PATCH', body: { status } });
       await this.load(); // reload either way: confirms the move or reverts the card
       // load() clears errors, so surface the drop's error only after it.
       // (dstask refuses resolving tasks with unchecked `- [ ]` items.)
-      if (err) this.setError(err);
+      if (!res.ok) this.setError(res.error);
     },
     async dropToKanban(e) {
       const ref = this.dragId; this.dragId = null; this.dropTarget = null;
@@ -484,10 +502,9 @@ function board() {
       if (!task || this.isKanbanEnabled(task)) return;
       const tags = (task.tags || []).filter(tag => !tag.startsWith('kanban:') && tag !== 'ready');
       tags.push('kanban:true');
-      const r = await fetch(`/api/tasks/${ref}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tags }) });
-      const err = !r.ok ? ((await r.json()).error || 'move failed') : null;
+      const res = await this.request(`/api/tasks/${ref}`, { method: 'PATCH', body: { tags } });
       await this.load(); // reload either way: confirms the move or reverts the card
-      if (err) this.setError(err);
+      if (!res.ok) this.setError(res.error);
     },
     get grouped() {
       const m = new Map();
@@ -503,10 +520,9 @@ function board() {
     },
     fmtDue(d) { if (!d) return ''; const dt = new Date(d); return isNaN(dt) ? '' : dt.toLocaleDateString(); },
     async patchTask(t, fields) {
-      const r = await fetch(`/api/tasks/${t.uuid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields) });
-      const err = !r.ok ? ((await r.json()).error || 'update failed') : null;
+      const res = await this.request(`/api/tasks/${t.uuid}`, { method: 'PATCH', body: fields });
       await this.load();
-      if (err) this.setError(err);
+      if (!res.ok) this.setError(res.error);
     },
     setPriority(t, priority) { if (priority !== t.priority) this.patchTask(t, { priority }); },
     setDue(t, value) {
@@ -534,8 +550,7 @@ function board() {
       // System tags (type:, kanban:, legacy ready) are sticky: always
       // re-sent verbatim alongside the editable ones.
       const all = [...this.tagSystemTags, ...tags];
-      const r = await fetch(`/api/tasks/${this.tagTaskUuid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tags: all }) });
-      const err = !r.ok ? ((await r.json()).error || 'update failed') : null;
+      const res = await this.request(`/api/tasks/${this.tagTaskUuid}`, { method: 'PATCH', body: { tags: all } });
       await this.load(); // card re-renders from the fresh task list
       // Resync the modal from the authoritative loaded task on both paths:
       // on success that's the new state; on failure, the checkbox must not lie.
@@ -544,7 +559,7 @@ function board() {
         this.tagTags = (fresh.tags || []).filter(tag => !this.isSystemTag(tag));
         this.tagSystemTags = (fresh.tags || []).filter(tag => this.isSystemTag(tag));
       }
-      if (err) this.setError(err);
+      if (!res.ok) this.setError(res.error);
     },
     toggleTag(tag, on) {
       const tags = on ? [...this.tagTags, tag] : this.tagTags.filter(x => x !== tag);
@@ -571,10 +586,9 @@ function board() {
       this.loading = false;
     },
     async sync() {
-      const r = await fetch('/api/sync', { method: 'POST' });
-      const err = !r.ok ? ((await r.json()).error || 'sync failed') : null;
+      const res = await this.request('/api/sync', { method: 'POST' });
       await this.load();
-      if (err) this.setError(err);
+      if (!res.ok) this.setError(res.error);
     },
     creatingTemplate: null,
     async openNew(tpl) {
@@ -592,8 +606,8 @@ function board() {
         const split = this.splitTags(this.creatingTemplate.tags || []);
         this.form.tags = split.visible.join(', '); this.form.systemTags = split.system; this.form.ready = split.ready;
       }
-      this.originalNotes = this.form.notes; this.editorForTemplate = false;
-      this.mountEditor('notesEditor', this.originalNotes, md => { this.form.notes = md; this.notesDirty = true; });
+      this.editorForTemplate = false;
+      this.mountNotesEditor('notesEditor', 'form');
     },
     openEdit(t) {
       this.clearError();
@@ -602,11 +616,10 @@ function board() {
       this.form = { summary: t.summary, notes: t.notes || '', tags: split.visible.join(', '), systemTags: split.system,
                     project: t.project || '', priority: t.priority || 'P2', status: t.status,
                     due: t.due ? t.due.slice(0, 10) : '', ready: this.isKanbanEnabled(t) };
-      this.originalNotes = this.form.notes; this.editorForTemplate = false;
+      this.editorForTemplate = false;
       this.showModal = true;
-      this.mountEditor('notesEditor', this.originalNotes, md => { this.form.notes = md; this.notesDirty = true; });
+      this.mountNotesEditor('notesEditor', 'form');
     },
-    isSystemTag(tag) { return tag === 'ready' || tag.startsWith('type:') || tag.startsWith('kanban:'); },
     splitTags(tags) {
       const visible = [], system = [];
       for (const tag of tags) (this.isSystemTag(tag) ? system : visible).push(tag);
@@ -629,17 +642,12 @@ function board() {
         project: this.form.project || null,
         tags: [...new Set([...this.form.systemTags, ...this.form.tags.split(',').map(s => s.trim()).filter(Boolean)])],
         priority: this.form.priority, due: this.form.due ? new Date(this.form.due + 'T12:00:00').toISOString() : null };
-      let r;
-      if (this.editing) {
-        payload.status = this.form.status;
-        r = await fetch(`/api/tasks/${this.editing.uuid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      } else {
-        // Notes were prefilled from the template in openNew, so a plain
-        // create preserves whatever the user edited in the dialog.
-        const q = this.creatingTemplate ? '?template=' + encodeURIComponent(this.creatingTemplate.uuid) : '';
-        r = await fetch('/api/tasks' + q, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      }
-      if (!r.ok) { this.setError((await r.json()).error || 'save failed'); return; } // keep modal/page open so the error is visible
+      // Notes were prefilled from the template in openNew, so a plain
+      // create preserves whatever the user edited in the dialog.
+      const res = this.editing
+        ? await this.request(`/api/tasks/${this.editing.uuid}`, { method: 'PATCH', body: { ...payload, status: this.form.status } })
+        : await this.request('/api/tasks' + (this.creatingTemplate ? '?template=' + encodeURIComponent(this.creatingTemplate.uuid) : ''), { method: 'POST', body: payload });
+      if (!res.ok) { this.setError(res.error); return; } // keep modal/page open so the error is visible
       this.destroyEditor();
       if (this.isTaskPage) { await this.openTaskPage(); return; } // stay on the bookmarkable URL, reloaded
       this.showModal = false; await this.load();
@@ -650,40 +658,38 @@ function board() {
     templateType(t) { const tag = (t.tags || []).find(tag => tag.startsWith('type:')); return tag ? tag.slice(5) : ''; },
     templateName(t) { const type = this.templateType(t); return type ? type.charAt(0).toUpperCase() + type.slice(1) : t.summary; },
     async loadTemplates() {
-      const r = await fetch('/api/templates');
-      if (!r.ok) { this.setError('failed to load templates'); return; }
-      this.templates = await r.json();
+      const res = await this.request('/api/templates');
+      if (!res.ok) { this.setError(res.error); return; }
+      this.templates = res.data;
     },
     openNewTemplate() {
       this.clearError();
       this.tplEditing = null; this.notesMode = 'wysiwyg'; this.tplNotesDirty = false;
-      this.tplForm = { name: '', type: '', priority: 'P2', notes: '' }; this.tplOriginalNotes = '';
+      this.tplForm = { name: '', type: '', priority: 'P2', notes: '' };
       this.editorForTemplate = true; this.showTplModal = true;
-      this.mountEditor('tplNotesEditor', this.tplOriginalNotes, md => { this.tplForm.notes = md; this.tplNotesDirty = true; });
+      this.mountNotesEditor('tplNotesEditor', 'tplForm');
     },
     openTemplateEdit(t) {
       this.clearError();
       this.tplEditing = t; this.notesMode = 'wysiwyg'; this.tplNotesDirty = false;
       this.tplForm = { name: this.templateName(t), type: this.templateType(t), priority: t.priority || 'P2', notes: t.notes || '' };
-      this.tplOriginalNotes = this.tplForm.notes;
       this.editorForTemplate = true; this.showTplModal = true;
-      this.mountEditor('tplNotesEditor', this.tplOriginalNotes, md => { this.tplForm.notes = md; this.tplNotesDirty = true; });
+      this.mountNotesEditor('tplNotesEditor', 'tplForm');
     },
     closeTplModal() { this.destroyEditor(); this.showTplModal = false; this.clearError(); },
     async saveTemplate() {
       const payload = { name: this.tplForm.name, type: this.tplForm.type, priority: this.tplForm.priority, notes: this.tplForm.notes };
-      const r = this.tplEditing
-        ? await fetch(`/api/templates/${this.tplEditing.uuid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-        : await fetch('/api/templates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (!r.ok) { this.setError((await r.json()).error || 'save failed'); return; } // keep modal open
+      const res = this.tplEditing
+        ? await this.request(`/api/templates/${this.tplEditing.uuid}`, { method: 'PATCH', body: payload })
+        : await this.request('/api/templates', { method: 'POST', body: payload });
+      if (!res.ok) { this.setError(res.error); return; } // keep modal open
       this.destroyEditor(); this.showTplModal = false; await this.load();
     },
     async deleteTemplate(t) {
       if (!confirm(`Delete template "${this.templateName(t)}"?`)) return;
-      const r = await fetch(`/api/templates/${t.uuid}`, { method: 'DELETE' });
-      const err = !r.ok ? ((await r.json()).error || 'delete failed') : null;
+      const res = await this.request(`/api/templates/${t.uuid}`, { method: 'DELETE' });
       await this.load();
-      if (err) this.setError(err);
+      if (!res.ok) this.setError(res.error);
     },
 
   };
