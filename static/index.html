@@ -52,7 +52,7 @@
       <div x-show="newMenu" @click.away="newMenu = false" class="absolute right-0 mt-1 w-44 bg-white border rounded shadow-lg z-20 py-1 text-sm">
         <button @click="newMenu = false; openNew()" class="block w-full text-left px-3 py-1.5 hover:bg-neutral-100">Task</button>
         <template x-for="tpl in templates" :key="tpl.uuid">
-          <button @click="newMenu = false; openNew(tpl)" class="block w-full text-left px-3 py-1.5 hover:bg-neutral-100" x-text="tpl.summary"></button>
+          <button @click="newMenu = false; openNew(tpl)" class="block w-full text-left px-3 py-1.5 hover:bg-neutral-100" x-text="templateName(tpl)"></button>
         </template>
       </div>
     </div>
@@ -60,6 +60,7 @@
     <button @click="sync()" :disabled="!dirty" :class="dirty ? 'bg-amber-500 text-white' : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'"
             class="px-3 py-1.5 rounded text-sm" x-text="dirty ? '● Sync (uncommitted changes)' : '✓ Synced'"></button>
     <button @click="load()" class="px-3 py-1.5 rounded bg-neutral-200 text-sm">Refresh</button>
+    <button @click="location.assign('/settings')" title="Settings" aria-label="Settings" class="px-2 py-1.5 rounded bg-neutral-200 text-neutral-700 hover:bg-neutral-300 leading-none"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
   </div>
 </header>
 
@@ -68,7 +69,7 @@
   <button @click="clearError()" class="font-bold px-1" title="Dismiss">×</button>
 </div>
 
-<main x-show="!isTaskPage" class="p-4 overflow-x-auto flex-1 min-h-0 flex flex-col">
+<main x-show="!isTaskPage && !isSettingsPage" class="p-4 overflow-x-auto flex-1 min-h-0 flex flex-col">
   <!-- Kanban: columns are statuses (Pending → Active → Paused → Resolved).
        Visibility is the 'kanban:true' tag, not a status; resolved tasks only show
        while their project still has open work. -->
@@ -181,6 +182,32 @@
   <p x-show="!tasks.length && !loading" class="text-neutral-500 p-4">No tasks.</p>
 </main>
 
+<main x-show="isSettingsPage" class="p-4 overflow-y-auto flex-1 min-h-0">
+  <div class="flex items-center gap-4 mb-4">
+    <button @click="location.assign('/')" class="px-3 py-1.5 rounded bg-neutral-200 text-sm">← Board</button>
+    <h2 class="text-xl font-bold">Settings</h2>
+    <nav class="flex rounded bg-neutral-200 p-0.5 text-sm">
+      <button class="px-3 py-1 rounded bg-white shadow font-medium">Templates</button>
+    </nav>
+  </div>
+  <!-- Templates: dstask is the source of truth; this only reads/writes
+       status:template tasks through the API. -->
+  <div class="flex flex-wrap gap-4 items-start">
+    <template x-for="tpl in templates" :key="tpl.uuid">
+      <article class="bg-white rounded shadow p-3 w-80 hover:shadow-md">
+        <div class="flex items-start gap-2">
+          <p class="flex-1 font-medium leading-snug" x-text="templateName(tpl)"></p>
+          <button @click="openTemplateEdit(tpl)" title="Edit" aria-label="Edit" class="text-blue-600 leading-none shrink-0 hover:text-blue-800"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
+          <button @click="deleteTemplate(tpl)" title="Delete" aria-label="Delete" class="text-red-600 leading-none shrink-0 hover:text-red-800"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+        </div>
+        <p class="font-mono text-xs text-neutral-400 mt-1" x-text="tpl.uuid"></p>
+      </article>
+    </template>
+    <button @click="openNewTemplate()" title="Add template" aria-label="Add template"
+            class="w-80 min-h-20 rounded shadow border-2 border-dashed border-neutral-300 bg-white text-neutral-500 hover:text-neutral-800 hover:border-neutral-400 text-3xl leading-none">+</button>
+  </div>
+</main>
+
 <!-- Edit / create dialog: Alpine owns the form, HTMX refreshes the board via hx-get on /api/tasks -->
 <div x-show="showModal" x-cloak :class="isTaskPage ? 'p-4 flex-1 min-h-0 overflow-y-auto' : 'fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4'">
   <form @submit.prevent="save()" :class="isTaskPage ? 'h-auto' : 'h-[90vh] max-h-[90vh]'" class="bg-white rounded-lg shadow-xl w-full max-w-4xl flex flex-col p-5">
@@ -246,6 +273,48 @@
   </form>
 </div>
 
+<div x-show="showTplModal" x-cloak class="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
+  <form @submit.prevent="saveTemplate()" class="bg-white rounded-lg shadow-xl w-full max-w-4xl h-[90vh] max-h-[90vh] flex flex-col p-5">
+  <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+    <h2 class="text-lg font-bold" x-text="tplEditing ? 'Edit template ' + templateName(tplEditing) : 'New template'"></h2>
+    <p x-show="error" class="px-3 py-2 bg-red-100 text-red-800 text-sm rounded" x-text="error"></p>
+    <div class="grid grid-cols-3 gap-3">
+      <label class="text-sm">Name
+        <input x-model="tplForm.name" required class="mt-1 w-full border rounded px-2 py-1.5" placeholder="Spike"></label>
+      <label class="text-sm">Type <span class="text-neutral-400">(stored as type:&lt;type&gt;)</span>
+        <input x-model="tplForm.type" required class="mt-1 w-full border rounded px-2 py-1.5" placeholder="spike"></label>
+      <label class="text-sm">Default priority
+        <select x-model="tplForm.priority" class="mt-1 w-full border rounded px-2 py-1.5">
+          <option>P0</option><option>P1</option><option>P2</option><option>P3</option>
+        </select></label>
+    </div>
+    <div>
+      <div class="flex items-center gap-3 text-sm">
+        <span>Notes (markdown)</span>
+        <button type="button" @click="toggleNotesMode()" class="text-blue-600" x-text="notesMode === 'wysiwyg' ? 'Show raw markdown' : 'Edit visually'"></button>
+      </div>
+      <div x-show="notesMode === 'wysiwyg'" class="mt-1 border rounded overflow-hidden">
+        <div class="flex flex-wrap items-center gap-1 p-2 border-b bg-neutral-50" x-show="editorReady">
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleTaskList())" :class="isActive('taskList') ? 'bg-blue-600 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded" title="Toggle checklist">☑ Checklist</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleHeading({ level: 2 }))" :class="isActive('heading', { level: 2 }) ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-bold rounded">H2</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleBold())" :class="isActive('bold') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-bold rounded">B</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleItalic())" :class="isActive('italic') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm italic rounded">I</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleBulletList())" :class="isActive('bulletList') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded">• List</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleOrderedList())" :class="isActive('orderedList') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm rounded">1. List</button>
+          <button type="button" @mousedown.prevent @click="runCmd(c => c.toggleCode())" :class="isActive('code') ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-200'" class="px-2 py-1 text-sm font-mono rounded">&lt;/&gt;</button>
+        </div>
+        <div x-ref="tplNotesEditor" class="notes-bounds prose-notes text-sm px-3 py-2"></div>
+        <p x-show="!editorReady" class="notes-bounds px-3 py-2 text-sm text-neutral-500">Loading editor…</p>
+      </div>
+      <textarea x-show="notesMode === 'raw'" x-model="tplForm.notes" @input="tplNotesDirty = true" class="notes-bounds mt-1 w-full border rounded px-2 py-1.5 font-mono text-sm resize-none"></textarea>
+    </div>
+  </div>
+    <div class="shrink-0 flex justify-end gap-2 pt-3 mt-3 border-t">
+      <button type="button" @click="closeTplModal()" class="px-3 py-1.5 rounded bg-neutral-200 text-sm">Cancel</button>
+      <button class="px-3 py-1.5 rounded bg-blue-600 text-white text-sm">Save</button>
+    </div>
+  </form>
+
 <!-- Tag editor: no title, just an input and checkbox lists. -->
 <div x-show="showTagModal" x-cloak @click.self="closeTags()" class="fixed inset-0 z-30 flex items-start justify-center bg-black/40 p-4 pt-16">
   <div @click.stop class="bg-white rounded-lg shadow-xl w-full max-w-sm p-4 relative">
@@ -278,6 +347,8 @@ function board() {
     kanbanColumns: ['pending', 'active', 'paused', 'resolved'],
     priorities: ['P0', 'P1', 'P2', 'P3'],
     showModal: false, editing: null, notesMode: 'wysiwyg', editorReady: false, editorTick: 0, notesDirty: false, originalNotes: '', mountSeq: 0,
+    isTaskPage: false, pageRef: '', isSettingsPage: false,
+    showTplModal: false, tplEditing: null, tplForm: { name: '', type: '', priority: 'P2', notes: '' }, tplOriginalNotes: '', tplNotesDirty: false, editorForTemplate: false,
     isTaskPage: false, pageRef: '',
     showTagModal: false, tagTaskUuid: '', tagTags: [], tagSystemTags: [], tagInput: '',
     // Mirrors dstask.VALID_STATUS_TRANSITIONS; deferred/delegated have no
@@ -305,7 +376,7 @@ function board() {
       if (editorInstance) { editorInstance.destroy(); editorInstance = null; }
       this.editorReady = false;
     },
-    async mountEditor() {
+    async mountEditor(refName, original, onUpdate) {
       const seq = ++this.mountSeq;
       if (editorInstance) { editorInstance.destroy(); editorInstance = null; this.editorReady = false; }
       if (this.notesMode !== 'wysiwyg') return;
@@ -313,25 +384,26 @@ function board() {
       if (seq !== this.mountSeq) return;
       // The Tiptap module script loads async; poll until it registers.
       for (let i = 0; i < 100 && !window.initTaskEditor; i++) await new Promise(r => setTimeout(r, 50));
-      if (seq !== this.mountSeq || !window.initTaskEditor || !this.$refs.notesEditor) return;
-      editorInstance = window.initTaskEditor(this.$refs.notesEditor, this.originalNotes, (md) => {
+      if (seq !== this.mountSeq || !window.initTaskEditor || !this.$refs[refName]) return;
+      editorInstance = window.initTaskEditor(this.$refs[refName], original, (md) => {
         // Only an actual edit re-serialises; untouched notes keep the
         // original string verbatim, so dstask's "- [ ] " guard and any
         // hand-written formatting survive a no-op open/save.
-        this.form.notes = md; this.notesDirty = true;
+        onUpdate(md);
       }, () => { this.editorTick++; });
       this.editorReady = true;
     },
     toggleNotesMode() {
+      const tpl = this.editorForTemplate;
       if (this.notesMode === 'wysiwyg') {
         // Flush the editor's current markdown into the raw textarea.
-        if (editorInstance) this.form.notes = editorInstance.getMarkdown();
+        if (editorInstance) { if (tpl) this.tplForm.notes = editorInstance.getMarkdown(); else this.form.notes = editorInstance.getMarkdown(); }
         this.notesMode = 'raw';
       } else {
         // Re-parse whatever raw markdown is present; raw edits are kept.
-        this.originalNotes = this.form.notes;
+        if (tpl) { this.tplOriginalNotes = this.tplForm.notes; this.mountEditor('tplNotesEditor', this.tplOriginalNotes, md => { this.tplForm.notes = md; this.tplNotesDirty = true; }); }
+        else { this.originalNotes = this.form.notes; this.mountEditor('notesEditor', this.originalNotes, md => { this.form.notes = md; this.notesDirty = true; }); }
         this.notesMode = 'wysiwyg';
-        this.mountEditor();
       }
     },
     initEscape() {
@@ -341,10 +413,11 @@ function board() {
       // On a /task/:id page ESC has no function: the page is a real URL,
       // so leaving it is the browser Back button's job.
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !this.isTaskPage) { if (this.showTagModal) this.closeTags(); else if (this.showModal) this.closeModal(); }
+        if (e.key === 'Escape' && !this.isTaskPage) { if (this.showTagModal) this.closeTags(); else if (this.showTplModal) this.closeTplModal(); else if (this.showModal) this.closeModal(); }
       });
     },
     async init() {
+      if (location.pathname === '/settings') { this.isSettingsPage = true; await this.load(); return; }
       const m = location.pathname.match(/^\/task\/([^/]+)$/);
       if (!m) { this.load(); return; }
       this.isTaskPage = true; this.pageRef = decodeURIComponent(m[1]);
@@ -362,7 +435,10 @@ function board() {
       if (!r.ok) { this.setError((await r.json().catch(() => ({}))).error || 'task not found'); return; }
       this.openEdit(await r.json());
     },
-    form: { summary: '', notes: '', tags: '', project: '', priority: 'P2', status: 'pending', due: '', ready: false },
+    // form.systemTags holds UI-convention tags (type:*, kanban:*, legacy
+    // 'ready') that are never shown in the Tags field; they are re-sent
+    // verbatim on save. form.ready mirrors kanban membership.
+    form: { summary: '', notes: '', tags: '', systemTags: [], project: '', priority: 'P2', status: 'pending', due: '', ready: false },
 
     // System tags are UI conventions, not ordinary tags:
     //   'type:<name>' marks a task's type/template (sticky: hidden from
@@ -505,7 +581,7 @@ function board() {
       this.clearError();
       this.editing = null; this.notesMode = 'wysiwyg'; this.notesDirty = false; this.originalNotes = ''; this.form.notes = '';
       this.creatingTemplate = tpl || null;
-      this.form = { summary: '', notes: '', tags: '', project: '', priority: 'P2', status: 'pending', due: '', ready: false };
+      this.form = { summary: '', notes: '', tags: '', systemTags: [], project: '', priority: 'P2', status: 'pending', due: '', ready: false };
       this.showModal = true;
       if (this.creatingTemplate) {
         // Prefill from the repo's template task so what you see (and edit)
@@ -513,31 +589,45 @@ function board() {
         // entry rather than refetching; save() sends ?template=<uuid> so
         // the backend re-derives notes/tags from the template on disk.
         this.form.notes = this.creatingTemplate.notes || '';
-        this.form.tags = (this.creatingTemplate.tags || []).join(', ');
+        const split = this.splitTags(this.creatingTemplate.tags || []);
+        this.form.tags = split.visible.join(', '); this.form.systemTags = split.system; this.form.ready = split.ready;
       }
-      this.originalNotes = this.form.notes;
-      this.mountEditor();
+      this.originalNotes = this.form.notes; this.editorForTemplate = false;
+      this.mountEditor('notesEditor', this.originalNotes, md => { this.form.notes = md; this.notesDirty = true; });
     },
     openEdit(t) {
       this.clearError();
       this.editing = t; this.notesMode = 'wysiwyg'; this.notesDirty = false;
-      this.form = { summary: t.summary, notes: t.notes || '', tags: (t.tags || []).join(', '),
+      const split = this.splitTags(t.tags || []);
+      this.form = { summary: t.summary, notes: t.notes || '', tags: split.visible.join(', '), systemTags: split.system,
                     project: t.project || '', priority: t.priority || 'P2', status: t.status,
                     due: t.due ? t.due.slice(0, 10) : '', ready: this.isKanbanEnabled(t) };
-      this.originalNotes = this.form.notes;
+      this.originalNotes = this.form.notes; this.editorForTemplate = false;
       this.showModal = true;
-      this.mountEditor();
+      this.mountEditor('notesEditor', this.originalNotes, md => { this.form.notes = md; this.notesDirty = true; });
     },
-    syncReadyFromTags() { const tags = this.form.tags.split(',').map(s => s.trim()); this.form.ready = tags.includes('kanban:true') || tags.includes('ready'); },
+    isSystemTag(tag) { return tag === 'ready' || tag.startsWith('type:') || tag.startsWith('kanban:'); },
+    splitTags(tags) {
+      const visible = [], system = [];
+      for (const tag of tags) (this.isSystemTag(tag) ? system : visible).push(tag);
+      return { visible, system, ready: system.includes('kanban:true') || system.includes('ready') };
+    },
+    syncReadyFromTags() {
+      // System tags typed into the field move to the hidden list, so they
+      // are preserved on save without ever being displayed here.
+      const split = this.splitTags(this.form.tags.split(',').map(s => s.trim()).filter(Boolean));
+      this.form.tags = split.visible.join(', ');
+      this.form.systemTags = [...new Set([...this.form.systemTags, ...split.system])];
+      this.form.ready = this.form.systemTags.includes('kanban:true') || this.form.systemTags.includes('ready');
+    },
     syncTagsFromReady() {
-      const tags = this.form.tags.split(',').map(s => s.trim()).filter(Boolean).filter(tag => !tag.startsWith('kanban:') && tag !== 'ready');
-      if (this.form.ready) tags.push('kanban:true');
-      this.form.tags = tags.join(', ');
+      this.form.systemTags = this.form.systemTags.filter(tag => !tag.startsWith('kanban:') && tag !== 'ready');
+      if (this.form.ready) this.form.systemTags.push('kanban:true');
     },
     async save() {
       const payload = { summary: this.form.summary, notes: this.form.notes,
         project: this.form.project || null,
-        tags: this.form.tags.split(',').map(s => s.trim()).filter(Boolean),
+        tags: [...new Set([...this.form.systemTags, ...this.form.tags.split(',').map(s => s.trim()).filter(Boolean)])],
         priority: this.form.priority, due: this.form.due ? new Date(this.form.due + 'T12:00:00').toISOString() : null };
       let r;
       if (this.editing) {
@@ -553,6 +643,47 @@ function board() {
       this.destroyEditor();
       if (this.isTaskPage) { await this.openTaskPage(); return; } // stay on the bookmarkable URL, reloaded
       this.showModal = false; await this.load();
+    },
+
+    // Templates (Settings): dstask is the source of truth; the list is
+    // always re-read from /api/templates after any change.
+    templateType(t) { const tag = (t.tags || []).find(tag => tag.startsWith('type:')); return tag ? tag.slice(5) : ''; },
+    templateName(t) { const type = this.templateType(t); return type ? type.charAt(0).toUpperCase() + type.slice(1) : t.summary; },
+    async loadTemplates() {
+      const r = await fetch('/api/templates');
+      if (!r.ok) { this.setError('failed to load templates'); return; }
+      this.templates = await r.json();
+    },
+    openNewTemplate() {
+      this.clearError();
+      this.tplEditing = null; this.notesMode = 'wysiwyg'; this.tplNotesDirty = false;
+      this.tplForm = { name: '', type: '', priority: 'P2', notes: '' }; this.tplOriginalNotes = '';
+      this.editorForTemplate = true; this.showTplModal = true;
+      this.mountEditor('tplNotesEditor', this.tplOriginalNotes, md => { this.tplForm.notes = md; this.tplNotesDirty = true; });
+    },
+    openTemplateEdit(t) {
+      this.clearError();
+      this.tplEditing = t; this.notesMode = 'wysiwyg'; this.tplNotesDirty = false;
+      this.tplForm = { name: this.templateName(t), type: this.templateType(t), priority: t.priority || 'P2', notes: t.notes || '' };
+      this.tplOriginalNotes = this.tplForm.notes;
+      this.editorForTemplate = true; this.showTplModal = true;
+      this.mountEditor('tplNotesEditor', this.tplOriginalNotes, md => { this.tplForm.notes = md; this.tplNotesDirty = true; });
+    },
+    closeTplModal() { this.destroyEditor(); this.showTplModal = false; this.clearError(); },
+    async saveTemplate() {
+      const payload = { name: this.tplForm.name, type: this.tplForm.type, priority: this.tplForm.priority, notes: this.tplForm.notes };
+      const r = this.tplEditing
+        ? await fetch(`/api/templates/${this.tplEditing.uuid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+        : await fetch('/api/templates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (!r.ok) { this.setError((await r.json()).error || 'save failed'); return; } // keep modal open
+      this.destroyEditor(); this.showTplModal = false; await this.load();
+    },
+    async deleteTemplate(t) {
+      if (!confirm(`Delete template "${this.templateName(t)}"?`)) return;
+      const r = await fetch(`/api/templates/${t.uuid}`, { method: 'DELETE' });
+      const err = !r.ok ? ((await r.json()).error || 'delete failed') : null;
+      await this.load();
+      if (err) this.setError(err);
     },
 
   };

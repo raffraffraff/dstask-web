@@ -132,6 +132,40 @@ func TestTemplatesAndUncheckedChecklist(t *testing.T) {
 	}
 }
 
+func TestCreateUpdateDeleteTemplate(t *testing.T) {
+	s := NewStore(fixtureRepo(t))
+	name, typ, priority := "Incident", "incident", "P1"
+	notes := "Impact:\n- [ ] notify"
+	created, err := s.CreateTemplate(templateInput{Name: &name, Type: &typ, Notes: &notes, Priority: &priority})
+	if err != nil || created.Status != dstask.STATUS_TEMPLATE || !contains(created.Tags, "type:incident") {
+		t.Fatalf("CreateTemplate: %v %+v", err, created)
+	}
+	// A task made from it inherits the type tag.
+	summary := "Outage"
+	fromTpl, err := s.NewFromTemplate(created.UUID, taskInput{Summary: &summary, Priority: &priority})
+	if err != nil || !contains(fromTpl.Tags, "type:incident") {
+		t.Fatalf("NewFromTemplate type tag: %v %+v", err, fromTpl)
+	}
+	// Update: rename, retype, change notes/priority; type tag is replaced.
+	name, typ, priority = "Problem", "problem", "P2"
+	updated, err := s.UpdateTemplate(created.UUID, templateInput{Name: &name, Type: &typ, Priority: &priority})
+	if err != nil || updated.Summary != "Problem" || !contains(updated.Tags, "type:problem") || contains(updated.Tags, "type:incident") {
+		t.Fatalf("UpdateTemplate: %v %+v", err, updated)
+	}
+	if tpls, _ := s.Templates(); len(tpls) != 2 {
+		t.Fatalf("expected 2 templates after create, got %d", len(tpls))
+	}
+	if err := s.DeleteTemplate(created.UUID); err != nil {
+		t.Fatalf("DeleteTemplate: %v", err)
+	}
+	if tpls, _ := s.Templates(); len(tpls) != 1 || tpls[0].UUID == created.UUID {
+		t.Fatalf("expected template gone after delete, got %+v", tpls)
+	}
+	if err := s.DeleteTemplate(created.UUID); err == nil {
+		t.Fatal("deleting unknown template should error")
+	}
+}
+
 func TestKanbanStatusTransitions(t *testing.T) {
 	s := NewStore(fixtureRepo(t))
 	tasks, _ := s.List(false)

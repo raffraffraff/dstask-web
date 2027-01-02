@@ -58,8 +58,12 @@ Key store invariants:
 | PATCH | `/api/tasks/{id\|uuid}` | Only supplied fields change; `status` validated against dstask's allowed transitions |
 | POST | `/api/tasks/{id\|uuid}/done` | Marks resolved |
 | GET | `/api/projects` | Project names derived from tasks (dstask has no project entity) |
+| GET | `/settings` | Settings page (currently a Templates tab only) |
 | GET | `/api/templates` | All template tasks (`status: template`) in the repo |
 | GET | `/api/templates/{uuid}` | One template task by UUID |
+| POST | `/api/templates` | Create a template: `{name, type, notes?, priority?}` — stored as a `status: template` task with a `type:<type>` tag |
+| PATCH | `/api/templates/{uuid}` | Edit a template (name/type/notes/priority; type replaces any existing `type:*` tag) |
+| DELETE | `/api/templates/{uuid}` | Delete a template task via dstask's `Deleted` marker |
 | POST | `/api/tasks?template={uuid}` | Create a task from a template (copies its notes/tags; form's priority/project win) |
 | GET | `/api/status` | `{dirty: bool}` — uncommitted changes in the repo |
 | POST | `/api/sync` | Commit pending changes; no-op when clean |
@@ -92,6 +96,12 @@ Config: `-repo` / `DSTASK_REPO` (default `~/.dstask`), `-host` / `HOST`
   typing a new name in the Project field creates it (dstask lowercases
   names on save). The field has a `<datalist>` of existing names from
   `/api/projects`.
+- **Templates are managed in Settings → Templates** (`/settings`), which
+  reads/writes `status: template` tasks through the API above — dstask
+  stays the source of truth, no copies. Cards show the canonical name
+  (the `type:<name>` tag, capitalised, falling back to the summary) and
+  the UUID; the editor sets name, type, default priority and markdown
+  notes. Mutations write to disk but do not commit, like all others.
 - **Templates are plain markdown tasks.** Any dstask template task
   (`status: template`) is offered in "+ New ▾" by its summary, listed via
   `GET /api/templates`. The spike template is just one such template; the
