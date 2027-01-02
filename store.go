@@ -97,11 +97,8 @@ func (s *Store) Template(uuid string) (*dstask.Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range tpls {
-		if t.UUID == uuid {
-			t := t
-			return &t, nil
-		}
+	if i := slices.IndexFunc(tpls, func(t dstask.Task) bool { return t.UUID == uuid }); i >= 0 {
+		return &tpls[i], nil
 	}
 	return nil, fmt.Errorf("no template task %q found in %s", uuid, s.repo)
 }
@@ -138,13 +135,9 @@ func (s *Store) CreateTemplate(in templateInput) (dstask.Task, error) {
 // UpdateTemplate edits a template in place. Only supplied fields change;
 // changing the type replaces any existing type:* tag, other tags are kept.
 func (s *Store) UpdateTemplate(uuid string, in templateInput) (dstask.Task, error) {
-	ts, err := s.load(true)
+	ts, task, err := s.requireTemplate(uuid)
 	if err != nil {
 		return dstask.Task{}, err
-	}
-	task, err := findTask(ts, uuid)
-	if err != nil || task.Status != dstask.STATUS_TEMPLATE {
-		return dstask.Task{}, fmt.Errorf("no template task %q", uuid)
 	}
 	if in.Name != nil {
 		task.Summary = strings.TrimSpace(*in.Name)
@@ -175,16 +168,25 @@ func (s *Store) UpdateTemplate(uuid string, in templateInput) (dstask.Task, erro
 	return task, nil
 }
 
-// DeleteTemplate removes a template task's file via dstask's Deleted
-// marker (SavePendingChanges deletes it from its status directory).
-func (s *Store) DeleteTemplate(uuid string) error {
+// requireTemplate loads a TaskSet and resolves uuid to a template task.
+func (s *Store) requireTemplate(uuid string) (*dstask.TaskSet, dstask.Task, error) {
 	ts, err := s.load(true)
 	if err != nil {
-		return err
+		return nil, dstask.Task{}, err
 	}
 	task, err := findTask(ts, uuid)
 	if err != nil || task.Status != dstask.STATUS_TEMPLATE {
-		return fmt.Errorf("no template task %q", uuid)
+		return nil, dstask.Task{}, fmt.Errorf("no template task %q", uuid)
+	}
+	return ts, task, nil
+}
+
+// DeleteTemplate removes a template task's file via dstask's Deleted
+// marker (SavePendingChanges deletes it from its status directory).
+func (s *Store) DeleteTemplate(uuid string) error {
+	ts, task, err := s.requireTemplate(uuid)
+	if err != nil {
+		return err
 	}
 	task.Deleted = true
 	task.WritePending = true
@@ -204,21 +206,22 @@ func (s *Store) NewFromTemplate(uuid string, in taskInput) (dstask.Task, error) 
 		return dstask.Task{}, err
 	}
 	in.Notes = new(tpl.Notes)
-	// Inherit the template's tags, plus any the form added.
-	seen := map[string]bool{}
-	var tags []string
-	for _, t := range append(append([]string{}, tpl.Tags...), derefTags(in.Tags)...) {
-		if !seen[t] {
-			seen[t] = true
-			tags = append(tags, t)
-		}
-	}
-	in.Tags = &tags
+	// Inherit the template's tags, plus any the form added (first wins).
+	in.Tags = new(unique(slices.Concat(tpl.Tags, derefTags(in.Tags))))
 	return s.Create(in)
 }
 
-func contains(ss []string, want string) bool {
-	return slices.Contains(ss, want)
+// unique drops duplicate strings, preserving first occurrence order.
+func unique(ss []string) []string {
+	seen := make(map[string]bool, len(ss))
+	out := ss[:0]
+	for _, v := range ss {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func (s *Store) Create(in taskInput) (dstask.Task, error) {
@@ -262,10 +265,9 @@ func findTask(ts *dstask.TaskSet, ref string) (dstask.Task, error) {
 		return ts.GetByID(id)
 	}
 	ts.UnHide()
-	for _, t := range ts.Tasks() {
-		if t.UUID == ref {
-			return t, nil
-		}
+	tasks := ts.Tasks()
+	if i := slices.IndexFunc(tasks, func(t dstask.Task) bool { return t.UUID == ref }); i >= 0 {
+		return tasks[i], nil
 	}
 	return dstask.Task{}, fmt.Errorf("no task with ref %q", ref)
 }
