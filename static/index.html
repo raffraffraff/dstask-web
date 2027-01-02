@@ -328,7 +328,10 @@ function board() {
       if (!r.ok) { this.setError((await r.json().catch(() => ({}))).error || 'task not found'); return; }
       this.openEdit(await r.json());
     },
-    form: { summary: '', notes: '', tags: '', project: '', priority: 'P2', status: 'pending', due: '', ready: false },
+    // form.systemTags holds UI-convention tags (type:*, kanban:*, legacy
+    // 'ready') that are never shown in the Tags field; they are re-sent
+    // verbatim on save. form.ready mirrors kanban membership.
+    form: { summary: '', notes: '', tags: '', systemTags: [], project: '', priority: 'P2', status: 'pending', due: '', ready: false },
 
     // Kanban membership: 'ready' tag gates entry. Resolved tasks linger
     // while their project still has open work, and for a short grace period
@@ -406,7 +409,7 @@ function board() {
       this.clearError();
       this.editing = null; this.notesMode = 'wysiwyg'; this.notesDirty = false; this.originalNotes = ''; this.form.notes = '';
       this.creatingTemplate = tpl || null;
-      this.form = { summary: '', notes: '', tags: '', project: '', priority: 'P2', status: 'pending', due: '', ready: false };
+      this.form = { summary: '', notes: '', tags: '', systemTags: [], project: '', priority: 'P2', status: 'pending', due: '', ready: false };
       this.showModal = true;
       if (this.creatingTemplate) {
         // Prefill from the repo's template task so what you see (and edit)
@@ -414,7 +417,8 @@ function board() {
         // entry rather than refetching; save() sends ?template=<uuid> so
         // the backend re-derives notes/tags from the template on disk.
         this.form.notes = this.creatingTemplate.notes || '';
-        this.form.tags = (this.creatingTemplate.tags || []).join(', ');
+        const split = this.splitTags(this.creatingTemplate.tags || []);
+        this.form.tags = split.visible.join(', '); this.form.systemTags = split.system; this.form.ready = split.ready;
       }
       this.originalNotes = this.form.notes;
       this.mountEditor();
@@ -422,25 +426,36 @@ function board() {
     openEdit(t) {
       this.clearError();
       this.editing = t; this.notesMode = 'wysiwyg'; this.notesDirty = false;
-      this.form = { summary: t.summary, notes: t.notes || '', tags: (t.tags || []).join(', '),
+      const split = this.splitTags(t.tags || []);
+      this.form = { summary: t.summary, notes: t.notes || '', tags: split.visible.join(', '), systemTags: split.system,
                     project: t.project || '', priority: t.priority || 'P2', status: t.status,
-                    due: t.due ? t.due.slice(0, 10) : '', ready: (t.tags || []).includes('ready') };
+                    due: t.due ? t.due.slice(0, 10) : '', ready: split.ready };
       this.originalNotes = this.form.notes;
       this.showModal = true;
       this.mountEditor();
     },
-    syncReadyFromTags() { this.form.ready = this.form.tags.split(',').map(s => s.trim()).includes('ready'); },
+    isSystemTag(tag) { return tag === 'ready' || tag.startsWith('type:') || tag.startsWith('kanban:'); },
+    splitTags(tags) {
+      const visible = [], system = [];
+      for (const tag of tags) (this.isSystemTag(tag) ? system : visible).push(tag);
+      return { visible, system, ready: system.includes('kanban:true') || system.includes('ready') };
+    },
+    syncReadyFromTags() {
+      // System tags typed into the field move to the hidden list, so they
+      // are preserved on save without ever being displayed here.
+      const split = this.splitTags(this.form.tags.split(',').map(s => s.trim()).filter(Boolean));
+      this.form.tags = split.visible.join(', ');
+      this.form.systemTags = [...new Set([...this.form.systemTags, ...split.system])];
+      this.form.ready = this.form.systemTags.includes('kanban:true') || this.form.systemTags.includes('ready');
+    },
     syncTagsFromReady() {
-      const tags = this.form.tags.split(',').map(s => s.trim()).filter(Boolean);
-      const i = tags.indexOf('ready');
-      if (this.form.ready && i === -1) tags.push('ready');
-      if (!this.form.ready && i !== -1) tags.splice(i, 1);
-      this.form.tags = tags.join(', ');
+      this.form.systemTags = this.form.systemTags.filter(tag => !tag.startsWith('kanban:') && tag !== 'ready');
+      if (this.form.ready) this.form.systemTags.push('kanban:true');
     },
     async save() {
       const payload = { summary: this.form.summary, notes: this.form.notes,
         project: this.form.project || null,
-        tags: this.form.tags.split(',').map(s => s.trim()).filter(Boolean),
+        tags: [...new Set([...this.form.systemTags, ...this.form.tags.split(',').map(s => s.trim()).filter(Boolean)])],
         priority: this.form.priority, due: this.form.due ? new Date(this.form.due + 'T12:00:00').toISOString() : null };
       let r;
       if (this.editing) {
