@@ -104,6 +104,104 @@ func (s *server) handleTemplate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, tpl)
 }
 
+// templateInput is the Settings-page template form: a canonical name
+// (shown in menus), a type slug stored as the 'type:<slug>' tag, a
+// default priority and markdown notes. dstask remains the source of
+// truth — these handlers only write template tasks via TaskSet.
+type templateInput struct {
+	Name     *string `json:"name"`
+	Type     *string `json:"type"`
+	Notes    *string `json:"notes"`
+	Priority *string `json:"priority"`
+}
+
+func (in *templateInput) validateCreate() error {
+	if in.Name == nil || strings.TrimSpace(*in.Name) == "" {
+		return errBad("name is required")
+	}
+	if in.Type == nil || strings.TrimSpace(*in.Type) == "" {
+		return errBad("type is required")
+	}
+	if err := validateTypeSlug(*in.Type); err != nil {
+		return err
+	}
+	if in.Priority == nil || *in.Priority == "" {
+		p := dstask.PRIORITY_NORMAL
+		in.Priority = &p
+	}
+	if !dstask.IsValidPriority(*in.Priority) {
+		return errBad("invalid priority")
+	}
+	return nil
+}
+
+func validateTypeSlug(v string) error {
+	if strings.ContainsAny(strings.TrimSpace(v), " \t\n,") {
+		return errBad("type must be a single word")
+	}
+	return nil
+}
+
+func (s *server) handleCreateTemplate(w http.ResponseWriter, r *http.Request) {
+	var in templateInput
+	if err := decodeJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := in.validateCreate(); err != nil {
+		writeErr(w, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	task, err := s.store.CreateTemplate(in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, task)
+}
+
+func (s *server) handleUpdateTemplate(w http.ResponseWriter, r *http.Request) {
+	var in templateInput
+	if err := decodeJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
+		writeErr(w, errBad("name must not be empty"))
+		return
+	}
+	if in.Type != nil {
+		if err := validateTypeSlug(*in.Type); err != nil {
+			writeErr(w, err)
+			return
+		}
+	}
+	if in.Priority != nil && !dstask.IsValidPriority(*in.Priority) {
+		writeErr(w, errBad("invalid priority"))
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	task, err := s.store.UpdateTemplate(r.PathValue("uuid"), in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, task)
+}
+
+func (s *server) handleDeleteTemplate(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.store.DeleteTemplate(r.PathValue("uuid")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
 func (s *server) handleListTasks(w http.ResponseWriter, r *http.Request) {
 	tasks, err := s.store.List(r.URL.Query().Get("includeResolved") == "true")
 	if err != nil {

@@ -106,6 +106,94 @@ func (s *Store) Template(uuid string) (*dstask.Task, error) {
 	return nil, fmt.Errorf("no template task %q found in %s", uuid, s.repo)
 }
 
+// typeTag returns the 'type:<slug>' tag for a template type, lowercased
+// (dstask lowercases tags on save anyway).
+func typeTag(t string) string { return "type:" + strings.ToLower(strings.TrimSpace(t)) }
+
+// CreateTemplate writes a new status:template task to the repo, via
+// TaskSet like every other mutation — no commit, dstask stays authoritative.
+func (s *Store) CreateTemplate(in templateInput) (dstask.Task, error) {
+	ts, err := s.load(true)
+	if err != nil {
+		return dstask.Task{}, err
+	}
+	task, err := ts.LoadTask(dstask.Task{
+		WritePending: true,
+		Status:       dstask.STATUS_TEMPLATE,
+		Summary:      strings.TrimSpace(*in.Name),
+		Notes:        derefStr(in.Notes),
+		Tags:         []string{typeTag(*in.Type)},
+		Priority:     derefStr(in.Priority),
+		Created:      time.Now(),
+	})
+	if err != nil {
+		return dstask.Task{}, err
+	}
+	if err := ts.SavePendingChanges(); err != nil {
+		return dstask.Task{}, err
+	}
+	return task, nil
+}
+
+// UpdateTemplate edits a template in place. Only supplied fields change;
+// changing the type replaces any existing type:* tag, other tags are kept.
+func (s *Store) UpdateTemplate(uuid string, in templateInput) (dstask.Task, error) {
+	ts, err := s.load(true)
+	if err != nil {
+		return dstask.Task{}, err
+	}
+	task, err := findTask(ts, uuid)
+	if err != nil || task.Status != dstask.STATUS_TEMPLATE {
+		return dstask.Task{}, fmt.Errorf("no template task %q", uuid)
+	}
+	if in.Name != nil {
+		task.Summary = strings.TrimSpace(*in.Name)
+	}
+	if in.Notes != nil {
+		task.Notes = *in.Notes
+	}
+	if in.Priority != nil {
+		task.Priority = *in.Priority
+	}
+	if in.Type != nil {
+		var tags []string
+		for _, tag := range task.Tags {
+			if !strings.HasPrefix(tag, "type:") {
+				tags = append(tags, tag)
+			}
+		}
+		tags = append(tags, typeTag(*in.Type))
+		task.Tags = tags
+	}
+	task.WritePending = true
+	if err := ts.UpdateTask(task); err != nil {
+		return dstask.Task{}, err
+	}
+	if err := ts.SavePendingChanges(); err != nil {
+		return dstask.Task{}, err
+	}
+	return task, nil
+}
+
+// DeleteTemplate removes a template task's file via dstask's Deleted
+// marker (SavePendingChanges deletes it from its status directory).
+func (s *Store) DeleteTemplate(uuid string) error {
+	ts, err := s.load(true)
+	if err != nil {
+		return err
+	}
+	task, err := findTask(ts, uuid)
+	if err != nil || task.Status != dstask.STATUS_TEMPLATE {
+		return fmt.Errorf("no template task %q", uuid)
+	}
+	task.Deleted = true
+	task.WritePending = true
+	if err := ts.UpdateTask(task); err != nil {
+		return err
+	}
+	return ts.SavePendingChanges()
+}
+
 // NewFromTemplate creates a pending task from a template task in the repo
 // (the same one `dstask add template:<id>` copies), so the template has a
 // single source of truth. Unlike the CLI's template copy, it does not
