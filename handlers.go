@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -25,47 +26,59 @@ type taskInput struct {
 
 func (in *taskInput) validateCreate() error {
 	if in.Summary == nil || strings.TrimSpace(*in.Summary) == "" {
-		return errBad("summary is required")
+		return badRequest("summary is required")
 	}
-	if in.Priority == nil || *in.Priority == "" {
-		p := dstask.PRIORITY_NORMAL
-		in.Priority = &p
-	}
-	if !dstask.IsValidPriority(*in.Priority) {
-		return errBad("invalid priority")
-	}
-	return nil
+	defaultPriority(&in.Priority)
+	return validatePriority(in.Priority)
 }
 
+// apiError marks a client error (HTTP 400) as opposed to a server error
+// (HTTP 500). Handlers return it via badRequest; writeErr distinguishes
+// with errors.As.
 type apiError struct{ msg string }
 
-func (e apiError) Error() string { return e.msg }
+func (e *apiError) Error() string { return e.msg }
 
-func errBad(msg string) error { return apiError{msg} }
+func badRequest(msg string) error { return &apiError{msg} }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func writeErr(w http.ResponseWriter, err error) {
-	if be, ok := err.(apiError); ok {
+	if be, ok := errors.AsType[*apiError](err); ok {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": be.msg})
 		return
 	}
 	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 }
 
-func decodeJSON(r *http.Request, v any) error {
-	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(v); err != nil {
-		return errBad("invalid JSON body")
+// decodeJSON decodes a request body, capped at 1 MiB.
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		return badRequest("invalid JSON body")
 	}
 	return nil
 }
 
-//go:fix inline
 func strPtr(s string) *string { return new(s) }
+
+// defaultPriority fills an unset priority with dstask's normal priority.
+func defaultPriority(p **string) {
+	if *p == nil || **p == "" {
+		*p = new(dstask.PRIORITY_NORMAL)
+	}
+}
+
+// validatePriority checks a supplied priority; nil means untouched.
+func validatePriority(p *string) error {
+	if p != nil && !dstask.IsValidPriority(*p) {
+		return badRequest("invalid priority")
+	}
+	return nil
+}
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	data, err := staticFS.ReadFile("static/index.html")
@@ -117,34 +130,28 @@ type templateInput struct {
 
 func (in *templateInput) validateCreate() error {
 	if in.Name == nil || strings.TrimSpace(*in.Name) == "" {
-		return errBad("name is required")
+		return badRequest("name is required")
 	}
 	if in.Type == nil || strings.TrimSpace(*in.Type) == "" {
-		return errBad("type is required")
+		return badRequest("type is required")
 	}
 	if err := validateTypeSlug(*in.Type); err != nil {
 		return err
 	}
-	if in.Priority == nil || *in.Priority == "" {
-		p := dstask.PRIORITY_NORMAL
-		in.Priority = &p
-	}
-	if !dstask.IsValidPriority(*in.Priority) {
-		return errBad("invalid priority")
-	}
-	return nil
+	defaultPriority(&in.Priority)
+	return validatePriority(in.Priority)
 }
 
 func validateTypeSlug(v string) error {
 	if strings.ContainsAny(strings.TrimSpace(v), " \t\n,") {
-		return errBad("type must be a single word")
+		return badRequest("type must be a single word")
 	}
 	return nil
 }
 
 func (s *server) handleCreateTemplate(w http.ResponseWriter, r *http.Request) {
 	var in templateInput
-	if err := decodeJSON(r, &in); err != nil {
+	if err := decodeJSON(w, r, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -164,12 +171,12 @@ func (s *server) handleCreateTemplate(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleUpdateTemplate(w http.ResponseWriter, r *http.Request) {
 	var in templateInput
-	if err := decodeJSON(r, &in); err != nil {
+	if err := decodeJSON(w, r, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
 	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
-		writeErr(w, errBad("name must not be empty"))
+		writeErr(w, badRequest("name must not be empty"))
 		return
 	}
 	if in.Type != nil {
@@ -178,8 +185,8 @@ func (s *server) handleUpdateTemplate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if in.Priority != nil && !dstask.IsValidPriority(*in.Priority) {
-		writeErr(w, errBad("invalid priority"))
+	if err := validatePriority(in.Priority); err != nil {
+		writeErr(w, err)
 		return
 	}
 	s.mu.Lock()
@@ -222,7 +229,7 @@ func (s *server) handleGetTask(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 	var in taskInput
-	if err := decodeJSON(r, &in); err != nil {
+	if err := decodeJSON(w, r, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -248,12 +255,12 @@ func (s *server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleUpdateTask(w http.ResponseWriter, r *http.Request) {
 	var in taskInput
-	if err := decodeJSON(r, &in); err != nil {
+	if err := decodeJSON(w, r, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
-	if in.Priority != nil && !dstask.IsValidPriority(*in.Priority) {
-		writeErr(w, errBad("invalid priority"))
+	if err := validatePriority(in.Priority); err != nil {
+		writeErr(w, err)
 		return
 	}
 	s.mu.Lock()

@@ -4,9 +4,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/naggie/dstask"
 )
@@ -88,7 +88,6 @@ func TestCreateListUpdateDoneSync(t *testing.T) {
 	if err := s.Sync(); err != nil {
 		t.Fatalf("Sync clean: %v", err)
 	}
-	_ = time.Now
 }
 
 func TestGetByIDAndUUID(t *testing.T) {
@@ -116,7 +115,7 @@ func TestTemplatesAndUncheckedChecklist(t *testing.T) {
 	// Creating from a template copies notes/tags but not priority/project.
 	summary, project, priority := "My spike", "demo", "P1"
 	created, err := s.NewFromTemplate(tpls[0].UUID, taskInput{Summary: &summary, Project: &project, Priority: &priority})
-	if err != nil || created.Notes == "" || created.Priority != "P1" || !contains(created.Tags, "spike") {
+	if err != nil || created.Notes == "" || created.Priority != "P1" || !slices.Contains(created.Tags, "spike") {
 		t.Fatalf("NewFromTemplate: %v %+v", err, created)
 	}
 	// Resolving with an unchecked `- [ ]` must error (dstask's guardrail),
@@ -137,19 +136,19 @@ func TestCreateUpdateDeleteTemplate(t *testing.T) {
 	name, typ, priority := "Incident", "incident", "P1"
 	notes := "Impact:\n- [ ] notify"
 	created, err := s.CreateTemplate(templateInput{Name: &name, Type: &typ, Notes: &notes, Priority: &priority})
-	if err != nil || created.Status != dstask.STATUS_TEMPLATE || !contains(created.Tags, "type:incident") {
+	if err != nil || created.Status != dstask.STATUS_TEMPLATE || !slices.Contains(created.Tags, "type:incident") {
 		t.Fatalf("CreateTemplate: %v %+v", err, created)
 	}
 	// A task made from it inherits the type tag.
 	summary := "Outage"
 	fromTpl, err := s.NewFromTemplate(created.UUID, taskInput{Summary: &summary, Priority: &priority})
-	if err != nil || !contains(fromTpl.Tags, "type:incident") {
+	if err != nil || !slices.Contains(fromTpl.Tags, "type:incident") {
 		t.Fatalf("NewFromTemplate type tag: %v %+v", err, fromTpl)
 	}
 	// Update: rename, retype, change notes/priority; type tag is replaced.
 	name, typ, priority = "Problem", "problem", "P2"
 	updated, err := s.UpdateTemplate(created.UUID, templateInput{Name: &name, Type: &typ, Priority: &priority})
-	if err != nil || updated.Summary != "Problem" || !contains(updated.Tags, "type:problem") || contains(updated.Tags, "type:incident") {
+	if err != nil || updated.Summary != "Problem" || !slices.Contains(updated.Tags, "type:problem") || slices.Contains(updated.Tags, "type:incident") {
 		t.Fatalf("UpdateTemplate: %v %+v", err, updated)
 	}
 	if tpls, _ := s.Templates(); len(tpls) != 2 {
@@ -207,9 +206,7 @@ func TestKanbanStatusTransitions(t *testing.T) {
 	}
 	// Resolved tasks lose their numeric ID; editing by UUID must still work
 	// (this is how the UI drops the 'ready' tag after completion).
-	ready := true
 	if _, err := s.Update(resolved.UUID, taskInput{Tags: &[]string{"completed"}}); err != nil {
 		t.Fatalf("Update resolved by UUID: %v", err)
 	}
-	_ = ready
 }
